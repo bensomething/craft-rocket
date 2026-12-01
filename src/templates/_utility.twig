@@ -1,0 +1,71 @@
+{% if not hooks %}
+    <p>
+        {{ 'There are no deploy hooks yet.'|t('rocket') }}
+        {% if currentUser.admin %}
+            <a href="{{ cpUrl('settings/plugins/rocket') }}">{{ 'Add one in Rocket’s settings.'|t('rocket') }}</a>
+        {% endif %}
+    </p>
+{% else %}
+    <table class="data fullwidth">
+        <thead>
+            <tr>
+                <th scope="col">{{ 'Hook'|t('rocket') }}</th>
+                <th scope="col">{{ 'URL'|t('rocket') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for hook in hooks %}
+                <tr>
+                    <th scope="row">{{ hook.name }}</th>
+                    <td><code>{{ hook.url }}</code></td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <p>
+        {% if not settings.triggerOnSave %}
+            {{ 'Rebuilding when content changes is turned off.'|t('rocket') }}
+        {% elseif pending %}
+            {{ 'A rebuild is waiting in the queue.'|t('rocket') }}
+        {% else %}
+            {{ 'Content changes rebuild the front end {delay, plural, =0{straight away} =1{after 1 second} other{after # seconds}}.'|t('rocket', { delay: settings.delay }) }}
+        {% endif %}
+    </p>
+
+    <form method="post" accept-charset="UTF-8">
+        {{ csrfInput() }}
+        {{ actionInput('rocket/deploy/trigger') }}
+        {{ redirectInput('utilities/rocket-deploys') }}
+        <button type="submit" class="btn submit">{{ 'Rebuild now'|t('rocket') }}</button>
+    </form>
+{% endif %}
+
+{% if lastRun %}
+    <hr>
+    <h2>{{ 'Last rebuild'|t('rocket') }}</h2>
+    <p>
+        {% set source = {
+            save: 'after a content change'|t('rocket'),
+            manual: 'from this page'|t('rocket'),
+            console: 'from the console'|t('rocket'),
+        }[lastRun.source] ?? lastRun.source %}
+        {{ '{date}, {source}.'|t('rocket', { date: lastRun.time|datetime('short'), source: source }) }}
+    </p>
+    <table class="data fullwidth">
+        <tbody>
+            {% for result in lastRun.results %}
+                <tr>
+                    <th scope="row">{{ result.name }}</th>
+                    <td>
+                        {% if result.ok %}
+                            <span class="status green" aria-hidden="true"></span>{{ 'Started ({status})'|t('rocket', { status: result.status }) }}
+                        {% else %}
+                            <span class="status red" aria-hidden="true"></span>{{ result.error }}
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endif %}

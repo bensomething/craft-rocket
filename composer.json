@@ -1,0 +1,65 @@
+{
+    "name": "bensomething/craft-rocket",
+    "description": "Headless Craft for Astro: rebuild your front end when content changes.",
+    "type": "craft-plugin",
+    "license": "MIT",
+    "keywords": [
+        "craft",
+        "cms",
+        "craftcms",
+        "craft-plugin",
+        "astro",
+        "headless",
+        "deploy hook",
+        "build hook",
+        "netlify",
+        "vercel",
+        "cloudflare"
+    ],
+    "support": {
+        "issues": "https://github.com/bensomething/craft-rocket/issues",
+        "source": "https://github.com/bensomething/craft-rocket"
+    },
+    "require": {
+        "php": "^8.2",
+        "craftcms/cms": "^5.10"
+    },
+    "require-dev": {
+        "craftcms/ecs": "dev-main",
+        "craftcms/phpstan": "dev-main",
+        "phpunit/phpunit": "^10.5",
+        "phpstan/phpstan": "^2.1",
+        "yiisoft/yii2-composer": "^2.0.10"
+    },
+    "autoload": {
+        "psr-4": {
+            "bensomething\\rocket\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "bensomething\\rocket\\tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "handle": "rocket",
+        "name": "Rocket",
+        "developer": "Ben Smith",
+        "developerUrl": "https://bensomething.com",
+        "documentationUrl": "https://github.com/bensomething/craft-rocket",
+        "changelogUrl": "https://raw.githubusercontent.com/bensomething/craft-rocket/main/CHANGELOG.md",
+        "class": "bensomething\\rocket\\Plugin"
+    },
+    "config": {
+        "allow-plugins": {
+            "yiisoft/yii2-composer": true,
+            "craftcms/plugin-installer": true
+        }
+    },
+    "scripts": {
+        "check-cs": "ecs check --ansi",
+        "fix-cs": "ecs check --ansi --fix",
+        "phpstan": "phpstan --memory-limit=1G",
+        "test": "phpunit"
+    }
+}

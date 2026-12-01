@@ -1,0 +1,69 @@
+{% import '_includes/forms' as forms %}
+
+{% macro overrideWarning(setting, overrides) %}
+    {%- if setting in overrides -%}
+        {{ 'This is being overridden by the `{setting}` setting in `config/rocket.php`.'|t('rocket', { setting: setting }) }}
+    {%- endif -%}
+{% endmacro %}
+{% from _self import overrideWarning %}
+
+{{ forms.editableTableField({
+    label: 'Deploy hooks'|t('rocket'),
+    instructions: 'The URLs Craft calls to rebuild your front end, such as a Netlify build hook or a Vercel or Cloudflare Pages deploy hook. Use an environment variable like `$NETLIFY_BUILD_HOOK`, so the URL stays out of project config.'|t('rocket'),
+    id: 'hooks',
+    name: 'hooks',
+    cols: {
+        name: {
+            type: 'singleline',
+            heading: 'Name'|t('rocket'),
+            placeholder: 'Netlify'|t('rocket'),
+            width: '25%',
+        },
+        url: {
+            type: 'autosuggest',
+            heading: 'URL'|t('rocket'),
+            suggestEnvVars: true,
+        },
+    },
+    rows: settings.hooks,
+    allowAdd: true,
+    allowDelete: true,
+    allowReorder: true,
+    addRowLabel: 'Add a hook'|t('rocket'),
+    warning: overrideWarning('hooks', overrides),
+    errors: settings.getErrors('hooks'),
+}) }}
+
+{{ forms.lightswitchField({
+    label: 'Rebuild when content changes'|t('rocket'),
+    instructions: 'Turn off to only rebuild from the Deploys utility or the `rocket/deploy` console command.'|t('rocket'),
+    id: 'triggerOnSave',
+    name: 'triggerOnSave',
+    on: settings.triggerOnSave,
+    warning: overrideWarning('triggerOnSave', overrides),
+}) }}
+
+{{ forms.checkboxSelectField({
+    label: 'Sections'|t('rocket'),
+    instructions: 'Entries in these sections trigger a rebuild. Assets, categories, tags and global sets always do.'|t('rocket'),
+    id: 'sections',
+    name: 'sections',
+    options: sectionOptions,
+    values: settings.sections,
+    showAllOption: true,
+    warning: overrideWarning('sections', overrides),
+}) }}
+
+{{ forms.textField({
+    label: 'Delay'|t('rocket'),
+    instructions: 'Seconds to wait after a change before rebuilding. Changes made in the meantime go into the same build.'|t('rocket'),
+    id: 'delay',
+    name: 'delay',
+    type: 'number',
+    min: 0,
+    max: 3600,
+    size: 6,
+    value: settings.delay,
+    warning: overrideWarning('delay', overrides),
+    errors: settings.getErrors('delay'),
+}) }}
