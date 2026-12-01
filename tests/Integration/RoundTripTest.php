@@ -11,43 +11,36 @@ use craft\elements\Entry;
 use craft\fields\Matrix;
 use craft\helpers\ProjectConfig as ProjectConfigHelper;
 use PHPUnit\Framework\TestCase;
+use yii\db\Transaction;
 
 /**
  * Rocket's settings and schema link going through Craft's project config, as they do when an
- * admin saves the settings page or sets up GraphQL. Restores both afterwards.
+ * admin saves the settings page or sets up GraphQL. Nothing is saved: see setUp().
  */
 class RoundTripTest extends TestCase
 {
     private const SETTINGS_PATH = 'plugins.rocket.settings';
 
-    /** @var array<string, mixed>|null */
-    private ?array $settingsBackup = null;
-    private mixed $linkBackup = null;
+    private ?Transaction $transaction = null;
 
     protected function setUp(): void
     {
         if (!Craft::$app->getConfig()->getGeneral()->allowAdminChanges) {
             $this->markTestSkipped('Needs allowAdminChanges.');
         }
-        $projectConfig = Craft::$app->getProjectConfig();
-        $this->settingsBackup = $projectConfig->get(self::SETTINGS_PATH);
-        $this->linkBackup = $projectConfig->get(Graphql::CONFIG_KEY);
+
+        // Leave the project as it was: database changes are rolled back, project config changes
+        // are only ever held in memory, and the YAML files are never written.
+        Craft::$app->getProjectConfig()->writeYamlAutomatically = false;
+        $this->transaction = Craft::$app->getDb()->beginTransaction();
     }
 
     protected function tearDown(): void
     {
-        $projectConfig = Craft::$app->getProjectConfig();
-        if ($this->settingsBackup === null) {
-            $projectConfig->remove(self::SETTINGS_PATH);
-        } else {
-            $projectConfig->set(self::SETTINGS_PATH, $this->settingsBackup);
-        }
-        if ($this->linkBackup === null) {
-            $projectConfig->remove(Graphql::CONFIG_KEY);
-        } else {
-            $projectConfig->set(Graphql::CONFIG_KEY, $this->linkBackup);
-        }
-        $projectConfig->saveModifiedConfigData();
+        $this->transaction?->rollBack();
+
+        // Drop the unsaved changes, so the next test starts from what's in the database.
+        Craft::$app->getProjectConfig()->reset();
     }
 
     public function testSavingTheSettingsPageKeepsTheSchema(): void
