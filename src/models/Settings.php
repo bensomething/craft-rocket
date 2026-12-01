@@ -45,6 +45,14 @@ class Settings extends Model
     public string|array $graphqlSections = '*';
 
     /**
+     * The front end's URL for each site, keyed by site UID, e.g. `https://example.com` or
+     * `$ASTRO_SITE_URL`. Entries on a site with one get URLs there instead of on the CMS.
+     *
+     * @var array<string, string>
+     */
+    public array $siteUrls = [];
+
+    /**
      * The front end's preview route, e.g. `https://example.com/preview` or `$ASTRO_PREVIEW_URL`.
      * Rocket adds it to entries as a Live Preview target. Empty for no preview target.
      */
@@ -84,10 +92,18 @@ class Settings extends Model
      */
     public function getPreviewUrl(): ?string
     {
-        $url = trim((string)App::parseEnv($this->previewUrl));
+        return self::resolveUrl($this->previewUrl);
+    }
 
-        // An unresolved reference is left as is by some Craft versions, so treat it as unset too.
-        return $url !== '' && !str_starts_with($url, '$') ? $url : null;
+    /**
+     * A site's front-end URL with any environment variable resolved, without a trailing slash,
+     * or null when there isn't one here.
+     */
+    public function getSiteUrl(string $siteUid): ?string
+    {
+        $url = self::resolveUrl($this->siteUrls[$siteUid] ?? '');
+
+        return $url !== null ? rtrim($url, '/') : null;
     }
 
     /**
@@ -120,6 +136,12 @@ class Settings extends Model
         ))];
         $rules[] = [['hooks'], 'validateHooks'];
         $rules[] = [['previewUrl'], 'trim'];
+        // Keyed by site UID. Blank fields mean "no front-end URL" and aren't kept.
+        $rules[] = [['siteUrls'], 'filter', 'filter' => static fn($urls) => array_filter(
+            array_map(static fn($url) => trim((string)$url), is_array($urls) ? $urls : []),
+            static fn($url) => $url !== '',
+        )];
+        $rules[] = [['siteUrls'], 'validateSiteUrls'];
         $rules[] = [['previewUrl'], 'validatePreviewUrl'];
         // An unchecked "all sections" checkbox select posts an empty string.
         $rules[] = [['sections', 'graphqlSections'], 'filter', 'filter' => static fn($value) => $value === '*' ? '*' : array_values(array_filter((array)$value))];
@@ -167,6 +189,32 @@ class Settings extends Model
         if (!self::isHttpUrl($url)) {
             $this->addError($attribute, Craft::t('rocket', 'The preview URL isn’t a valid http or https URL.'));
         }
+    }
+
+    /**
+     * Each literal front-end URL must be a real one. Environment variables are checked once
+     * resolved, so one that's unset here passes.
+     */
+    public function validateSiteUrls(string $attribute): void
+    {
+        foreach ($this->siteUrls as $siteUid => $raw) {
+            $url = self::resolveUrl($raw);
+            if ($url !== null && !self::isHttpUrl($url)) {
+                $this->addError($attribute, Craft::t('rocket', '“{url}” isn’t a valid http or https URL.', ['url' => $raw]));
+            }
+        }
+    }
+
+    /**
+     * A URL setting with any environment variable or alias resolved, or null if it's empty
+     * or an unset variable. Leaving a variable unset turns the feature off in that environment.
+     */
+    private static function resolveUrl(string $value): ?string
+    {
+        $url = trim((string)App::parseEnv($value));
+
+        // An unresolved reference is left as is by some Craft versions, so treat it as unset too.
+        return $url !== '' && !str_starts_with($url, '$') ? $url : null;
     }
 
     /**

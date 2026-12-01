@@ -22,6 +22,26 @@
 
 <hr>
 
+<h2>{{ 'Front-end URLs'|t('rocket') }}</h2>
+
+{% for site in sites %}
+    {{ forms.autosuggestField({
+        label: sites|length > 1 ? site.name : 'Front-end URL'|t('rocket'),
+        instructions: loop.first ? 'Where your front end is, such as `https://example.com`. Entries get URLs there instead of on the CMS, in the control panel, in templates and in the GraphQL `url` field. Leave blank to keep Craft’s URLs.'|t('rocket'),
+        id: 'siteUrls-' ~ site.id,
+        name: 'siteUrls[' ~ site.uid ~ ']',
+        value: settings.siteUrls[site.uid] ?? '',
+        suggestEnvVars: true,
+        placeholder: '$ASTRO_SITE_URL',
+        warning: loop.first ? overrideWarning('siteUrls', overrides),
+    }) }}
+{% endfor %}
+{% if settings.hasErrors('siteUrls') %}
+    {{ forms.errorList(settings.getErrors('siteUrls')) }}
+{% endif %}
+
+<hr>
+
 <h2>{{ 'Live Preview'|t('rocket') }}</h2>
 
 {{ forms.autosuggestField({

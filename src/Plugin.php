@@ -6,6 +6,7 @@ use bensomething\rocket\models\Settings;
 use bensomething\rocket\services\Deploys;
 use bensomething\rocket\services\Graphql;
 use bensomething\rocket\services\Previews;
+use bensomething\rocket\services\Urls;
 use bensomething\rocket\utilities\Rocket as RocketUtility;
 use Craft;
 use craft\base\Element;
@@ -13,6 +14,7 @@ use craft\base\ElementInterface;
 use craft\base\Model;
 use craft\base\Plugin as BasePlugin;
 use craft\elements\Entry;
+use craft\events\DefineUrlEvent;
 use craft\events\ElementEvent;
 use craft\events\MoveElementEvent;
 use craft\events\RegisterComponentTypesEvent;
@@ -26,6 +28,7 @@ use yii\base\Event;
  * @property-read Deploys $deploys
  * @property-read Graphql $graphql
  * @property-read Previews $previews
+ * @property-read Urls $urls
  * @property-read Settings $settings
  * @method Settings getSettings()
  */
@@ -42,6 +45,7 @@ class Plugin extends BasePlugin
             'deploys' => Deploys::class,
             'graphql' => Graphql::class,
             'previews' => Previews::class,
+            'urls' => Urls::class,
         ]);
 
         Event::on(
@@ -55,6 +59,21 @@ class Plugin extends BasePlugin
         if ($this->getSettings()->triggerOnSave) {
             $this->registerTriggers();
         }
+
+        Event::on(
+            Element::class,
+            Element::EVENT_BEFORE_DEFINE_URL,
+            function(DefineUrlEvent $event): void {
+                /** @var ElementInterface $element */
+                $element = $event->sender;
+                $url = $this->getUrls()->getUrlForElement($element);
+                if ($url !== null) {
+                    // Handled, so Craft doesn't also build the URL on the CMS.
+                    $event->url = $url;
+                    $event->handled = true;
+                }
+            }
+        );
 
         Event::on(
             Entry::class,
@@ -86,6 +105,11 @@ class Plugin extends BasePlugin
         return $this->get('previews');
     }
 
+    public function getUrls(): Urls
+    {
+        return $this->get('urls');
+    }
+
     protected function createSettingsModel(): ?Model
     {
         return new Settings();
@@ -101,6 +125,7 @@ class Plugin extends BasePlugin
         return Craft::$app->getView()->renderTemplate('rocket/_settings', [
             'settings' => $this->getSettings(),
             'sectionOptions' => $sections,
+            'sites' => Craft::$app->getSites()->getAllSites(),
             'overrides' => array_keys(Craft::$app->getConfig()->getConfigFromFile($this->handle)),
         ]);
     }

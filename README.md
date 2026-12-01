@@ -1,6 +1,6 @@
 # Rocket
 
-Headless Craft for Astro. Rocket sets up the GraphQL access your front end reads content with, points Live Preview at the front end, and rebuilds the front end when content changes.
+Headless Craft for Astro. Rocket sets up the GraphQL access your front end reads content with, gives entries URLs on the front end, points Live Preview at it, and rebuilds it when content changes.
 
 It's the Craft half of [`@bensomething/astro-craft`](https://github.com/bensomething/astro-craft), the Astro content loader. It works with any static front end that has a deploy hook, though.
 
@@ -35,6 +35,22 @@ When you add a section, volume or Matrix field, the utility marks the schema as 
 
 The endpoint Rocket shows is a route in `config/routes.php` pointing at `graphql/api`, if you have one, or Craft's action URL for the API.
 
+## Front-end URLs
+
+Craft builds an entry's URL from its site's base URL, which on a headless install is the CMS. Rocket puts the front end's URL in its place.
+
+In **Settings → Plugins → Rocket**, set **Front-end URL** to where your front end is, e.g. `https://example.com`, or an environment variable like `$ASTRO_SITE_URL`. On a multi-site install, each site has its own. An entry with the URI `news/hello` then has the URL `https://example.com/news/hello`:
+
+- in the control panel, so **View** links open the live page
+- in the GraphQL `url` field your front end reads
+- wherever else Craft uses an element's URL, such as `{url}` in preview targets and plugins that build sitemaps
+
+Categories and other elements with URIs get front-end URLs too. Assets keep theirs.
+
+The site's base URL stays on the CMS, so the GraphQL endpoint, control panel and action URLs are unaffected. A site without a front-end URL here, or whose variable isn't set, keeps Craft's own URLs. URLs end with a slash if Craft's `addTrailingSlashesToUrls` is on, so match it to Astro's `trailingSlash` setting.
+
+Rocket doesn't route anything: your front end still decides which pages exist. Set the URI formats in **Settings → Sections** to match its routes.
+
 ## Live Preview
 
 A headless site's entries have URLs on the CMS, which has no templates to show them. Rocket adds a preview target for your front end's preview route instead.
@@ -47,7 +63,7 @@ https://example.com/preview?id={canonicalId}&site={site.handle}
 
 That's the URL [`getCraftPreview`](https://github.com/bensomething/astro-craft#live-preview) reads in an Astro preview route. Craft adds its preview token to the URL itself. Matrix blocks and other nested entries are previewed as part of their entry.
 
-Rocket's target goes before the section's own preview targets, without removing them. If a section's targets point at the CMS (Craft's default `{url}`), remove them in **Settings → Sections**.
+Rocket's target goes before the section's own preview targets, without removing them. Craft's default target, `{url}`, shows the published page: on the CMS, or on the front end once you've set a front-end URL. Either way it doesn't show unsaved changes, so you can remove it in **Settings → Sections**.
 
 Leave the variable unset in an environment and its entries get no Rocket preview target. The preview route needs a server: in Astro, an [adapter](https://docs.astro.build/en/guides/on-demand-rendering/) and `export const prerender = false`.
 
@@ -81,6 +97,7 @@ A hook whose variable isn't set is skipped. Leave `NETLIFY_BUILD_HOOK` unset on 
 | `sections` | `'*'` | Sections whose entries trigger a rebuild: `'*'` or a list of section UIDs |
 | `delay` | `60` | Seconds to wait after a change before calling the hooks (0 to 3600) |
 | `graphqlSections` | `'*'` | Sections the GraphQL schema can read: `'*'` or a list of section UIDs. Entries in them get the preview target |
+| `siteUrls` | none | The front end's URL for each site, keyed by site UID. Can be environment variables |
 | `previewUrl` | none | The front end's preview route, added to entries as a Live Preview target. Can be an environment variable |
 
 Any of them can be set per environment in `config/rocket.php`:
@@ -120,7 +137,3 @@ A hook that fails (an error status, a timeout, a bad URL) is logged to `storage/
 ## Requirements
 
 Craft CMS 5.10 or later, and a queue runner. Rebuilds after a content change run as delayed queue jobs, so they wait for the queue to run.
-
-## Roadmap
-
-Rocket will take on the rest of a headless Astro setup, starting with front-end URLs for entries.
