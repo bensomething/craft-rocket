@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Initial release.
-- Calls your front end's deploy hooks (Netlify, Vercel, Cloudflare Pages, or any URL) when entries, assets, categories, tags or global sets change.
+- Calls your front end's deploy hooks (Netlify, Vercel, Cloudflare, or any URL) when entries, assets, categories, tags or global sets change. Choosing the host names the hook, links to the host's guide, and checks the URL is that host's.
 - Debounces saves, so a burst of edits starts one build, and retries hooks that fail.
 - Sets up a read-only GraphQL schema for the front end and creates tokens for it, from the Rocket utility or the `rocket/graphql/setup` and `rocket/graphql/token` console commands.
 - Gives entries and other elements with URIs URLs on the front end, per site, so the control panel's View links and the GraphQL `url` field point at real pages.

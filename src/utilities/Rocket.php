@@ -65,7 +65,7 @@ class Rocket extends Utility
             ],
             'deploys' => [
                 'hooks' => array_map(
-                    static fn(array $hook) => ['name' => $hook['name'], 'url' => Deploys::maskUrl($hook['url'])],
+                    static fn(array $hook) => ['name' => $hook['name'], 'host' => $hook['host']->label(), 'url' => Deploys::maskUrl($hook['url'])],
                     $settings->getHooks(),
                 ),
                 'lastRun' => $deploys->getLastRun(),

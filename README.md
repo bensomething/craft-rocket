@@ -79,21 +79,27 @@ Rocket calls your host's deploy hook when entries, assets, categories, tags or g
 ### Setup
 
 1. Create a deploy hook with your host:
-   - **Netlify:** Site configuration → Build & deploy → Build hooks.
-   - **Vercel:** Project Settings → Git → Deploy Hooks.
-   - **Cloudflare Pages:** Settings → Builds → Deploy hooks.
-2. Put its URL in an environment variable on your Craft server, e.g. `NETLIFY_BUILD_HOOK`.
-3. In Craft, go to **Settings → Plugins → Rocket** and add a hook with the URL `$NETLIFY_BUILD_HOOK`.
+   - **Netlify:** Site configuration → Build & deploy → Build hooks ([guide](https://docs.netlify.com/build/configure-builds/build-hooks/)).
+   - **Vercel:** Project Settings → Git → Deploy Hooks ([guide](https://vercel.com/docs/deploy-hooks)).
+   - **Cloudflare:** Workers Builds ([guide](https://developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/)) or Pages ([guide](https://developers.cloudflare.com/pages/configuration/deploy-hooks/)) deploy hooks.
+2. Put its URL in an environment variable on your Craft server: `NETLIFY_BUILD_HOOK`, `VERCEL_DEPLOY_HOOK` or `CLOUDFLARE_DEPLOY_HOOK`.
+3. In Craft, go to **Settings → Plugins → Rocket**, add a hook, choose the host, and set the URL to the variable, e.g. `$NETLIFY_BUILD_HOOK`.
+
+Choosing the host names the hook (unless you give it a name), and Rocket checks the URL is one of that host's deploy hooks, so a URL pasted into the wrong row is caught. For any other host, or your own build server, choose **Other**: Rocket sends an empty `POST` to the URL.
+
+Netlify builds started by Rocket say why in Netlify's deploy log, e.g. "Craft: content changed".
 
 Hook URLs are secrets (anyone with one can start a build), so use an environment variable and not the URL itself, which would be saved to project config. Rocket hides most of each URL when it shows it in the control panel.
 
 A hook whose variable isn't set is skipped. Leave `NETLIFY_BUILD_HOOK` unset on local and staging, and they won't rebuild production.
 
+For the Astro side of each host (the adapter for the preview route, and where to set the GraphQL variables), see [astro-craft's hosting guide](https://github.com/bensomething/astro-craft#hosting).
+
 ### Settings
 
 | Setting | Default | |
 | --- | --- | --- |
-| `hooks` | none | List of `['name' => ..., 'url' => ...]`. URLs can be environment variables |
+| `hooks` | none | List of `['host' => 'netlify', 'name' => ..., 'url' => ...]`. `host` is `netlify`, `vercel`, `cloudflare` or `other`. URLs can be environment variables |
 | `triggerOnSave` | `true` | Rebuild when content changes. Turn off to rebuild only by hand or from cron |
 | `sections` | `'*'` | Sections whose entries trigger a rebuild: `'*'`, a list of section UIDs, or `''` for none |
 | `delay` | `60` | Seconds to wait after a change before calling the hooks (0 to 3600) |

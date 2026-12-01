@@ -2,6 +2,7 @@
 
 namespace bensomething\rocket\models;
 
+use bensomething\rocket\enums\Host;
 use Craft;
 use craft\base\Model;
 use craft\helpers\App;
@@ -13,10 +14,11 @@ use craft\helpers\App;
 class Settings extends Model
 {
     /**
-     * Deploy hooks to call, each `['name' => 'Netlify', 'url' => '$NETLIFY_BUILD_HOOK']`.
+     * Deploy hooks to call, each `['host' => 'netlify', 'name' => 'Production', 'url' => '$NETLIFY_BUILD_HOOK']`.
      * URLs can be environment variables, which keeps the secret part out of project config.
+     * `host` is `netlify`, `vercel`, `cloudflare` or `other`, and `name` defaults to the host's.
      *
-     * @var array<int, array{name?: string, url?: string}>
+     * @var array<int, array{host?: string, name?: string, url?: string}>
      */
     public array $hooks = [];
 
@@ -65,7 +67,7 @@ class Settings extends Model
      * A hook whose variable isn't set in this environment is left out too, so leaving
      * `NETLIFY_BUILD_HOOK` unset on dev and staging keeps them from rebuilding production.
      *
-     * @return array<int, array{name: string, url: string}>
+     * @return array<int, array{name: string, url: string, host: Host}>
      */
     public function getHooks(): array
     {
@@ -75,11 +77,12 @@ class Settings extends Model
             if ($url === '') {
                 continue;
             }
+            $host = Host::fromHook($hook);
             $name = trim((string)($hook['name'] ?? ''));
-            $hooks[] = [
-                'name' => $name !== '' ? $name : Craft::t('rocket', 'Hook {num}', ['num' => $i + 1]),
-                'url' => $url,
-            ];
+            if ($name === '') {
+                $name = $host !== Host::Other ? $host->label() : Craft::t('rocket', 'Hook {num}', ['num' => $i + 1]);
+            }
+            $hooks[] = ['name' => $name, 'url' => $url, 'host' => $host];
         }
 
         return $hooks;
@@ -131,8 +134,14 @@ class Settings extends Model
         // The editable table posts rows keyed by row ID. Keep a plain list, without blank rows.
         $rules[] = [['hooks'], 'filter', 'filter' => static fn($rows) => array_values(array_filter(
             is_array($rows) ? $rows : [],
+            // A row with only a host chosen is blank too: the select always has a value.
             static fn($row) => is_array($row) && (trim($row['name'] ?? '') !== '' || trim($row['url'] ?? '') !== ''),
         ))];
+        // Rows saved before hosts existed get the host their URL belongs to.
+        $rules[] = [['hooks'], 'filter', 'filter' => static fn(array $rows) => array_map(
+            static fn(array $row) => ['host' => Host::fromHook($row)->value] + $row,
+            $rows,
+        )];
         $rules[] = [['hooks'], 'validateHooks'];
         $rules[] = [['previewUrl'], 'trim'];
         // Keyed by site UID. Blank fields mean "no front-end URL" and aren't kept.
@@ -175,6 +184,14 @@ class Settings extends Model
             }
             if (!self::isHttpUrl($url)) {
                 $this->addError($attribute, Craft::t('rocket', 'Hook {num} isn’t a valid http or https URL.', ['num' => $num]));
+                continue;
+            }
+            $host = Host::fromHook($hook);
+            if (!$host->matchesUrl($url)) {
+                $this->addError($attribute, Craft::t('rocket', 'Hook {num} doesn’t look like a {host} deploy hook. Check it’s the right URL, or choose another host.', [
+                    'num' => $num,
+                    'host' => $host->label(),
+                ]));
             }
         }
     }

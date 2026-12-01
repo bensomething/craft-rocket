@@ -12,6 +12,7 @@
         <thead>
             <tr>
                 <th scope="col">{{ 'Hook'|t('rocket') }}</th>
+                <th scope="col">{{ 'Host'|t('rocket') }}</th>
                 <th scope="col">{{ 'URL'|t('rocket') }}</th>
             </tr>
         </thead>
@@ -19,6 +20,7 @@
             {% for hook in hooks %}
                 <tr>
                     <th scope="row">{{ hook.name }}</th>
+                    <td>{{ hook.host }}</td>
                     <td><code>{{ hook.url }}</code></td>
                 </tr>
             {% endfor %}
@@ -48,6 +50,7 @@
     <p>
         {% set source = {
             save: 'after a content change'|t('rocket'),
+            retry: 'retrying hooks that failed'|t('rocket'),
             manual: 'from this page'|t('rocket'),
             console: 'from the console'|t('rocket'),
         }[lastRun.source] ?? lastRun.source %}

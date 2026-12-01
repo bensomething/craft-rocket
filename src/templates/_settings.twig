@@ -60,16 +60,25 @@
 
 <h2>{{ 'Rebuilds'|t('rocket') }}</h2>
 
+{% set hostOptions = hosts|map(host => { label: host.label(), value: host.value }) %}
+{% set hostHelp = hosts|filter(host => host.helpUrl())|map(host => '[' ~ host.label() ~ '](' ~ host.helpUrl() ~ '): `$' ~ host.envVar() ~ '`')|join(', ') %}
+
 {{ forms.editableTableField({
     label: 'Deploy hooks'|t('rocket'),
-    instructions: 'The URLs Craft calls to rebuild your front end, such as a Netlify build hook or a Vercel or Cloudflare Pages deploy hook. Use an environment variable like `$NETLIFY_BUILD_HOOK`, so the URL stays out of project config.'|t('rocket'),
+    instructions: 'The URLs Craft calls to rebuild your front end. Make a hook with your host, put its URL in an environment variable on this server, and add the variable here, so the URL stays out of project config. Where to make one, and what to call the variable: {hosts}.'|t('rocket', { hosts: hostHelp }),
     id: 'hooks',
     name: 'hooks',
     cols: {
+        host: {
+            type: 'select',
+            heading: 'Host'|t('rocket'),
+            options: hostOptions,
+            width: '15%',
+        },
         name: {
             type: 'singleline',
             heading: 'Name'|t('rocket'),
-            placeholder: 'Netlify'|t('rocket'),
+            placeholder: 'Defaults to the host'|t('rocket'),
             width: '25%',
         },
         url: {
@@ -78,7 +87,7 @@
             suggestEnvVars: true,
         },
     },
-    rows: settings.hooks,
+    rows: hookRows,
     allowAdd: true,
     allowDelete: true,
     allowReorder: true,

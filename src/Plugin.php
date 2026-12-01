@@ -2,6 +2,7 @@
 
 namespace bensomething\rocket;
 
+use bensomething\rocket\enums\Host;
 use bensomething\rocket\models\Settings;
 use bensomething\rocket\services\Deploys;
 use bensomething\rocket\services\Graphql;
@@ -132,6 +133,12 @@ class Plugin extends BasePlugin
             'settings' => $this->getSettings(),
             'sectionOptions' => $sections,
             'sites' => Craft::$app->getSites()->getAllSites(),
+            'hosts' => Host::cases(),
+            // Hooks saved before hosts existed show the host their URL belongs to.
+            'hookRows' => array_map(
+                static fn(array $row) => ['host' => Host::fromHook($row)->value] + $row,
+                $this->getSettings()->hooks,
+            ),
             'overrides' => array_keys(Craft::$app->getConfig()->getConfigFromFile($this->handle)),
         ]);
     }

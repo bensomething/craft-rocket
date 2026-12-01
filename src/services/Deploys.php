@@ -199,8 +199,8 @@ class Deploys extends Component
             }
             $result = ['name' => $hook['name'], 'url' => self::maskUrl($hook['url']), 'key' => $key, 'ok' => false, 'status' => null, 'error' => null];
             try {
-                // Netlify, Vercel and Cloudflare Pages all start a build on an empty POST.
-                $response = $client->request('POST', $hook['url'], ['http_errors' => false]);
+                // Netlify, Vercel and Cloudflare all start a build on an empty POST.
+                $response = $client->request('POST', $hook['host']->requestUrl($hook['url'], self::reason($source)), ['http_errors' => false]);
                 $result['status'] = $response->getStatusCode();
                 $result['ok'] = $result['status'] >= 200 && $result['status'] < 300;
                 if (!$result['ok']) {
@@ -252,6 +252,20 @@ class Deploys extends Component
         $this->getCache()->delete(self::CACHE_PENDING);
 
         return $this->deploy('save', $client);
+    }
+
+    /**
+     * Why a build started, for hosts that show it (Netlify's deploy log).
+     */
+    public static function reason(string $source): string
+    {
+        return match ($source) {
+            'save' => 'Craft: content changed',
+            'retry' => 'Craft: retrying a failed build hook',
+            'manual' => 'Craft: rebuilt from the control panel',
+            'console' => 'Craft: rebuilt from the console',
+            default => 'Craft',
+        };
     }
 
     /**

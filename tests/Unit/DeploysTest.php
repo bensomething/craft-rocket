@@ -32,7 +32,9 @@ class DeploysTest extends TestCase
 
         $this->assertSame([true, true], array_column($results, 'ok'));
         $this->assertSame(['POST', 'POST'], array_map(static fn($t) => $t['request']->getMethod(), $history));
-        $this->assertSame(self::NETLIFY, (string)$history[0]['request']->getUri());
+        // Netlify is told why the build started, for its deploy log.
+        $this->assertSame(self::NETLIFY . '?trigger_title=Craft%3A%20rebuilt%20from%20the%20control%20panel', (string)$history[0]['request']->getUri());
+        $this->assertSame(self::VERCEL, (string)$history[1]['request']->getUri());
         $this->assertSame('manual', $deploys->getLastRun()['source']);
     }
 
