@@ -1,3 +1,5 @@
+<h2>{{ 'Deploys'|t('rocket') }}</h2>
+
 {% if not hooks %}
     <p>
         {{ 'There are no deploy hooks yet.'|t('rocket') }}
@@ -36,14 +38,13 @@
     <form method="post" accept-charset="UTF-8">
         {{ csrfInput() }}
         {{ actionInput('rocket/deploy/trigger') }}
-        {{ redirectInput('utilities/rocket-deploys') }}
+        {{ redirectInput('utilities/rocket') }}
         <button type="submit" class="btn submit">{{ 'Rebuild now'|t('rocket') }}</button>
     </form>
 {% endif %}
 
 {% if lastRun %}
-    <hr>
-    <h2>{{ 'Last rebuild'|t('rocket') }}</h2>
+    <h3>{{ 'Last rebuild'|t('rocket') }}</h3>
     <p>
         {% set source = {
             save: 'after a content change'|t('rocket'),

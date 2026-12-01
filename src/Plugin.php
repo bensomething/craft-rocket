@@ -4,7 +4,8 @@ namespace bensomething\rocket;
 
 use bensomething\rocket\models\Settings;
 use bensomething\rocket\services\Deploys;
-use bensomething\rocket\utilities\Deploys as DeploysUtility;
+use bensomething\rocket\services\Graphql;
+use bensomething\rocket\utilities\Rocket as RocketUtility;
 use Craft;
 use craft\base\ElementInterface;
 use craft\base\Model;
@@ -19,6 +20,7 @@ use yii\base\Event;
 
 /**
  * @property-read Deploys $deploys
+ * @property-read Graphql $graphql
  * @property-read Settings $settings
  * @method Settings getSettings()
  */
@@ -33,13 +35,14 @@ class Plugin extends BasePlugin
 
         $this->setComponents([
             'deploys' => Deploys::class,
+            'graphql' => Graphql::class,
         ]);
 
         Event::on(
             Utilities::class,
             Utilities::EVENT_REGISTER_UTILITIES,
             static function(RegisterComponentTypesEvent $event): void {
-                $event->types[] = DeploysUtility::class;
+                $event->types[] = RocketUtility::class;
             }
         );
 
@@ -51,6 +54,11 @@ class Plugin extends BasePlugin
     public function getDeploys(): Deploys
     {
         return $this->get('deploys');
+    }
+
+    public function getGraphql(): Graphql
+    {
+        return $this->get('graphql');
     }
 
     protected function createSettingsModel(): ?Model

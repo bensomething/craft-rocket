@@ -7,6 +7,23 @@
 {% endmacro %}
 {% from _self import overrideWarning %}
 
+<h2>{{ 'GraphQL'|t('rocket') }}</h2>
+
+{{ forms.checkboxSelectField({
+    label: 'Sections'|t('rocket'),
+    instructions: 'Sections your front end can read through the GraphQL schema Rocket sets up. Set up or update the schema from **Utilities → Rocket** after changing this.'|t('rocket'),
+    id: 'graphqlSections',
+    name: 'graphqlSections',
+    options: sectionOptions,
+    values: settings.graphqlSections,
+    showAllOption: true,
+    warning: overrideWarning('graphqlSections', overrides),
+}) }}
+
+<hr>
+
+<h2>{{ 'Rebuilds'|t('rocket') }}</h2>
+
 {{ forms.editableTableField({
     label: 'Deploy hooks'|t('rocket'),
     instructions: 'The URLs Craft calls to rebuild your front end, such as a Netlify build hook or a Vercel or Cloudflare Pages deploy hook. Use an environment variable like `$NETLIFY_BUILD_HOOK`, so the URL stays out of project config.'|t('rocket'),
@@ -36,7 +53,7 @@
 
 {{ forms.lightswitchField({
     label: 'Rebuild when content changes'|t('rocket'),
-    instructions: 'Turn off to only rebuild from the Deploys utility or the `rocket/deploy` console command.'|t('rocket'),
+    instructions: 'Turn off to only rebuild from **Utilities → Rocket** or the `rocket/deploy` console command.'|t('rocket'),
     id: 'triggerOnSave',
     name: 'triggerOnSave',
     on: settings.triggerOnSave,
@@ -44,7 +61,7 @@
 }) }}
 
 {{ forms.checkboxSelectField({
-    label: 'Sections'|t('rocket'),
+    label: 'Sections that rebuild'|t('rocket'),
     instructions: 'Entries in these sections trigger a rebuild. Assets, categories, tags and global sets always do.'|t('rocket'),
     id: 'sections',
     name: 'sections',

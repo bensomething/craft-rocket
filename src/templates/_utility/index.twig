@@ -1,0 +1,5 @@
+{% if currentUser.admin %}
+    {% include 'rocket/_utility/_graphql' with graphql|merge({ settings: settings }) only %}
+    <hr>
+{% endif %}
+{% include 'rocket/_utility/_deploys' with deploys|merge({ settings: settings, currentUser: currentUser }) only %}

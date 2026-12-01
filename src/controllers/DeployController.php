@@ -3,7 +3,7 @@
 namespace bensomething\rocket\controllers;
 
 use bensomething\rocket\Plugin;
-use bensomething\rocket\utilities\Deploys;
+use bensomething\rocket\utilities\Rocket;
 use Craft;
 use craft\web\Controller;
 use yii\web\BadRequestHttpException;
@@ -11,7 +11,7 @@ use yii\web\ForbiddenHttpException;
 use yii\web\Response;
 
 /**
- * The Deploys utility's "Rebuild now" button.
+ * The Rocket utility's "Rebuild now" button.
  */
 class DeployController extends Controller
 {
@@ -19,12 +19,12 @@ class DeployController extends Controller
      * Call every deploy hook now.
      *
      * @throws BadRequestHttpException if it isn't a POST request
-     * @throws ForbiddenHttpException if the user can't use the Deploys utility
+     * @throws ForbiddenHttpException if the user can't use the Rocket utility
      */
     public function actionTrigger(): ?Response
     {
         $this->requirePostRequest();
-        $this->requirePermission('utility:' . Deploys::id());
+        $this->requirePermission('utility:' . Rocket::id());
 
         $results = Plugin::getInstance()->getDeploys()->deploy('manual');
 

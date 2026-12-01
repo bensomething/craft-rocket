@@ -38,6 +38,16 @@ class Settings extends Model
     public int $delay = 60;
 
     /**
+     * Sections the GraphQL schema can read: `'*'` for all, or a list of section UIDs.
+     *
+     * @var string|string[]
+     */
+    public string|array $graphqlSections = '*';
+
+    /** UID of the GraphQL schema Rocket manages. Set when the schema is first saved. */
+    public ?string $schemaUid = null;
+
+    /**
      * The hooks with names and environment variables resolved, leaving out any without a URL.
      * A hook whose variable isn't set in this environment is left out too, so leaving
      * `NETLIFY_BUILD_HOOK` unset on dev and staging keeps them from rebuilding production.
@@ -91,7 +101,7 @@ class Settings extends Model
         ))];
         $rules[] = [['hooks'], 'validateHooks'];
         // An unchecked "all sections" checkbox select posts an empty string.
-        $rules[] = [['sections'], 'filter', 'filter' => static fn($value) => $value === '*' ? '*' : array_values(array_filter((array)$value))];
+        $rules[] = [['sections', 'graphqlSections'], 'filter', 'filter' => static fn($value) => $value === '*' ? '*' : array_values(array_filter((array)$value))];
 
         return $rules;
     }

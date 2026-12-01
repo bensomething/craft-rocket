@@ -1,0 +1,51 @@
+<h2>{{ 'GraphQL'|t('rocket') }}</h2>
+
+{% if not schema %}
+    <p>{{ 'Your front end reads content through Craft’s GraphQL API. Rocket can make a read-only schema for it, covering the sections in Rocket’s settings plus the assets, categories, tags, global sets and Matrix blocks they link to.'|t('rocket') }}</p>
+{% else %}
+    <p>
+        {{ 'Schema: {link}'|t('rocket', {
+            link: tag('a', { text: schema.name, href: cpUrl("graphql/schemas/#{schema.id}") }),
+        })|raw }}
+        {% if current %}
+            <span class="status green" aria-hidden="true"></span>{{ 'Up to date'|t('rocket') }}
+        {% else %}
+            <span class="status orange" aria-hidden="true"></span>{{ 'Out of date: sections, volumes or Matrix fields have changed since it was saved.'|t('rocket') }}
+        {% endif %}
+    </p>
+    <p>{{ '{count, plural, =0{No tokens yet.} =1{1 token.} other{# tokens.}}'|t('rocket', { count: tokens|length }) }}
+        {% if tokens %}<a href="{{ cpUrl('graphql/tokens') }}">{{ 'Manage tokens'|t('rocket') }}</a>{% endif %}</p>
+{% endif %}
+
+{% if newToken %}
+    <div class="readable" style="margin-block: var(--m);">
+        <p><strong>{{ 'Add these to your Astro site’s .env file:'|t('rocket') }}</strong></p>
+        <pre class="code" style="padding: var(--s); background: var(--gray-050); border-radius: var(--small-border-radius); overflow-x: auto;"><code>CRAFT_GRAPHQL_ENDPOINT={{ endpoint }}
+CRAFT_GRAPHQL_TOKEN={{ newToken }}</code></pre>
+    </div>
+{% endif %}
+
+<div class="buttons">
+    {% if allowAdminChanges %}
+        <form method="post" accept-charset="UTF-8">
+            {{ csrfInput() }}
+            {{ actionInput('rocket/graphql/save-schema') }}
+            {{ redirectInput('utilities/rocket') }}
+            <button type="submit" class="btn {{ not schema or not current ? 'submit' }}">
+                {{ not schema ? 'Set up GraphQL'|t('rocket') : 'Update schema'|t('rocket') }}
+            </button>
+        </form>
+    {% endif %}
+    {% if schema %}
+        <form method="post" accept-charset="UTF-8">
+            {{ csrfInput() }}
+            {{ actionInput('rocket/graphql/create-token') }}
+            {{ redirectInput('utilities/rocket') }}
+            <button type="submit" class="btn {{ not tokens ? 'submit' }}">{{ 'Create a token'|t('rocket') }}</button>
+        </form>
+    {% endif %}
+</div>
+
+{% if not allowAdminChanges %}
+    <p class="light">{{ 'The schema is saved to project config, so it can only be set up or updated where admin changes are allowed. Tokens can be created here.'|t('rocket') }}</p>
+{% endif %}
