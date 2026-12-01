@@ -24,7 +24,8 @@ class Settings extends Model
     public bool $triggerOnSave = true;
 
     /**
-     * Sections whose entries trigger a rebuild: `'*'` for all, or a list of section UIDs.
+     * Sections whose entries trigger a rebuild: `'*'` for all, a list of section UIDs, or `''`
+     * for none.
      * Nested entries (Matrix blocks) count as their top-level entry's section.
      *
      * @var string|string[]
@@ -38,7 +39,8 @@ class Settings extends Model
     public int $delay = 60;
 
     /**
-     * Sections the GraphQL schema can read: `'*'` for all, or a list of section UIDs.
+     * Sections the GraphQL schema can read: `'*'` for all, a list of section UIDs, or `''` for
+     * none.
      *
      * @var string|string[]
      */
@@ -57,9 +59,6 @@ class Settings extends Model
      * Rocket adds it to entries as a Live Preview target. Empty for no preview target.
      */
     public string $previewUrl = '';
-
-    /** UID of the GraphQL schema Rocket manages. Set when the schema is first saved. */
-    public ?string $schemaUid = null;
 
     /**
      * The hooks with names and environment variables resolved, leaving out any without a URL.
@@ -143,8 +142,15 @@ class Settings extends Model
         )];
         $rules[] = [['siteUrls'], 'validateSiteUrls'];
         $rules[] = [['previewUrl'], 'validatePreviewUrl'];
-        // An unchecked "all sections" checkbox select posts an empty string.
-        $rules[] = [['sections', 'graphqlSections'], 'filter', 'filter' => static fn($value) => $value === '*' ? '*' : array_values(array_filter((array)$value))];
+        // A checkbox select with nothing ticked posts an empty string. Keep "none" as that
+        // string: project config drops empty arrays, so [] would come back as the default, all.
+        $rules[] = [['sections', 'graphqlSections'], 'filter', 'filter' => static function($value) {
+            if ($value === '*') {
+                return '*';
+            }
+
+            return array_values(array_filter((array)$value)) ?: '';
+        }];
 
         return $rules;
     }
@@ -225,11 +231,11 @@ class Settings extends Model
         if ($sections === '*') {
             return true;
         }
-        if ($sectionUid === null) {
+        if ($sectionUid === null || !is_array($sections)) {
             return false;
         }
 
-        return in_array($sectionUid, (array)$sections, true);
+        return in_array($sectionUid, $sections, true);
     }
 
     private static function isHttpUrl(string $url): bool

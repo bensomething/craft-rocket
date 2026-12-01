@@ -54,6 +54,20 @@ class GraphqlScopeTest extends TestCase
 
         $this->assertSame('*', (new Settings())->graphqlSections);
         $this->assertSame(['news'], $settings->graphqlSections);
-        $this->assertNull((new Settings())->schemaUid);
+    }
+
+    public function testKeepsNoSectionsAsNoneRatherThanAll(): void
+    {
+        // A checkbox select with nothing ticked posts an empty string.
+        $settings = new Settings(['graphqlSections' => '', 'sections' => '']);
+        $settings->validate();
+
+        // Not [], which project config would drop, bringing back the default: all sections.
+        $this->assertSame('', $settings->graphqlSections);
+        $this->assertSame('', $settings->sections);
+        $this->assertFalse($settings->readsSection('news'));
+        $this->assertFalse($settings->watchesSection('news'));
+        // An empty list in config/rocket.php means none too.
+        $this->assertFalse((new Settings(['graphqlSections' => []]))->readsSection('news'));
     }
 }

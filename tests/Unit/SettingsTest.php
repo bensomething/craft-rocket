@@ -102,6 +102,7 @@ class SettingsTest extends TestCase
 
         $this->assertSame('*', $all->sections);
         $this->assertSame(['a', 'b'], $some->sections);
-        $this->assertSame([], $none->sections);
+        // A string, as project config would drop an empty array and restore the default.
+        $this->assertSame('', $none->sections);
     }
 }

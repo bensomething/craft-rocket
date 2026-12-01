@@ -25,6 +25,12 @@ class Graphql extends Component
     /** Name of the schema Rocket manages. */
     public const SCHEMA_NAME = 'Astro (Rocket)';
 
+    /**
+     * Project config path of the managed schema's UID. Not a plugin setting: Craft saves plugin
+     * settings by replacing them with the ones submitted, so the settings page would drop it.
+     */
+    public const CONFIG_KEY = 'rocket.graphqlSchema';
+
     /** The settings to use. Defaults to the plugin's; tests set their own. */
     public ?Settings $settings = null;
 
@@ -83,7 +89,7 @@ class Graphql extends Component
 
         $sections = array_filter(
             Craft::$app->getEntries()->getAllSections(),
-            static fn($section) => $settings->graphqlSections === '*' || in_array($section->uid, (array)$settings->graphqlSections, true),
+            static fn($section) => $settings->readsSection($section->uid),
         );
 
         $fieldsService = Craft::$app->getFields();
@@ -108,9 +114,20 @@ class Graphql extends Component
      */
     public function getSchema(): ?GqlSchema
     {
-        $uid = $this->getSettings()->schemaUid;
+        $gql = Craft::$app->getGql();
+        $uid = Craft::$app->getProjectConfig()->get(self::CONFIG_KEY);
+        if (is_string($uid) && $schema = $gql->getSchemaByUid($uid)) {
+            return $schema;
+        }
 
-        return $uid ? Craft::$app->getGql()->getSchemaByUid($uid) : null;
+        // Not linked, e.g. the link was lost: Rocket's schema is the one with its name.
+        foreach ($gql->getSchemas() as $schema) {
+            if ($schema->name === self::SCHEMA_NAME) {
+                return $schema;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -135,7 +152,7 @@ class Graphql extends Component
      * Create the managed schema, or bring its scope up to date.
      *
      * @throws InvalidConfigException if admin changes aren't allowed here
-     * @throws Exception if the schema or Rocket's settings can't be saved
+     * @throws Exception if the schema can't be saved
      */
     public function saveSchema(): GqlSchema
     {
@@ -153,11 +170,9 @@ class Graphql extends Component
             ]));
         }
 
-        $plugin = Plugin::getInstance();
-        if ($plugin->getSettings()->schemaUid !== $schema->uid) {
-            if (!Craft::$app->getPlugins()->savePluginSettings($plugin, ['schemaUid' => $schema->uid])) {
-                throw new Exception(Craft::t('rocket', 'Saved the GraphQL schema, but couldn’t save Rocket’s settings.'));
-            }
+        $projectConfig = Craft::$app->getProjectConfig();
+        if ($projectConfig->get(self::CONFIG_KEY) !== $schema->uid) {
+            $projectConfig->set(self::CONFIG_KEY, $schema->uid, 'Link Rocket to its GraphQL schema');
         }
 
         return $schema;

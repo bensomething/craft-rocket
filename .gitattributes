@@ -6,4 +6,5 @@
 /ecs.php            export-ignore
 /phpstan.neon       export-ignore
 /phpunit.xml        export-ignore
+/phpunit.integration.xml export-ignore
 /tests              export-ignore

@@ -110,6 +110,12 @@ class Plugin extends BasePlugin
         return $this->get('urls');
     }
 
+    protected function afterUninstall(): void
+    {
+        // The link to the GraphQL schema. The schema itself is left, as tokens may use it.
+        Craft::$app->getProjectConfig()->remove(Graphql::CONFIG_KEY);
+    }
+
     protected function createSettingsModel(): ?Model
     {
         return new Settings();
@@ -138,7 +144,7 @@ class Plugin extends BasePlugin
         $handle = function(ElementInterface $element): void {
             $deploys = $this->getDeploys();
             if ($deploys->shouldTrigger($element)) {
-                $deploys->schedule();
+                $deploys->scheduleAfterCommit();
             }
         };
 

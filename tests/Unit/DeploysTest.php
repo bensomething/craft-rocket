@@ -13,7 +13,9 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use yii\caching\ArrayCache;
+use yii\db\Connection;
 use yii\queue\Queue;
 
 class DeploysTest extends TestCase
@@ -115,12 +117,98 @@ class DeploysTest extends TestCase
         $this->assertStringContainsString('https://api.netlify.com/…c3d4', $results[0]['error']);
     }
 
+    public function testWaitsForTheTransactionToCommit(): void
+    {
+        $queue = new FakeQueue();
+        $deploys = $this->deploys([self::NETLIFY], queue: $queue);
+        $db = $this->db();
+
+        $outer = $db->beginTransaction();
+        $inner = $db->beginTransaction();
+        $deploys->scheduleAfterCommit($db);
+        $deploys->scheduleAfterCommit($db);
+        $inner->commit();
+        $this->assertSame([], $queue->pushed);
+        $this->assertFalse($deploys->isPending());
+
+        $outer->commit();
+        $this->assertCount(1, $queue->pushed);
+        $this->assertTrue($deploys->isPending());
+    }
+
+    public function testQueuesNothingWhenTheTransactionRollsBack(): void
+    {
+        $queue = new FakeQueue();
+        $deploys = $this->deploys([self::NETLIFY], queue: $queue);
+        $db = $this->db();
+
+        $transaction = $db->beginTransaction();
+        $deploys->scheduleAfterCommit($db);
+        $transaction->rollBack();
+
+        $this->assertSame([], $queue->pushed);
+        $this->assertFalse($deploys->isPending());
+
+        // The next save, outside a transaction, queues straight away.
+        $deploys->scheduleAfterCommit($db);
+        $this->assertCount(1, $queue->pushed);
+    }
+
+    public function testClearsThePendingFlagWhenTheJobCantBeQueued(): void
+    {
+        $deploys = $this->deploys([self::NETLIFY], queue: new FailingQueue());
+
+        $this->assertFalse($deploys->schedule());
+        $this->assertFalse($deploys->isPending());
+    }
+
+    public function testCallsOnlyTheGivenHooksOnARetry(): void
+    {
+        $history = [];
+        $deploys = $this->deploys([self::NETLIFY, self::VERCEL]);
+
+        $results = $deploys->deploy('retry', $this->client([new Response(200)], $history), [Deploys::hookKey(self::VERCEL)]);
+
+        $this->assertCount(1, $history);
+        $this->assertSame(self::VERCEL, (string)$history[0]['request']->getUri());
+        $this->assertSame(Deploys::hookKey(self::VERCEL), $results[0]['key']);
+    }
+
+    public function testQueuesRetriesWithALongerWaitEachTime(): void
+    {
+        $queue = new FakeQueue();
+        $deploys = $this->deploys([self::NETLIFY], queue: $queue);
+
+        $this->assertSame(120, $deploys->scheduleRetry(['abc'], 2));
+        $this->assertSame(240, $deploys->scheduleRetry(['abc'], 3));
+
+        $job = $queue->pushed[0]['job'];
+        $this->assertInstanceOf(TriggerDeploy::class, $job);
+        $this->assertSame(['abc'], $job->hooks);
+        $this->assertSame(2, $job->attempt);
+        $this->assertSame(120, $queue->pushed[0]['delay']);
+    }
+
+    public function testHookKeysDontContainTheUrl(): void
+    {
+        $this->assertStringNotContainsString('65a1b2c3d4', Deploys::hookKey(self::NETLIFY));
+        $this->assertNotSame(Deploys::hookKey(self::NETLIFY), Deploys::hookKey(self::VERCEL));
+    }
+
     public function testMasksUrls(): void
     {
         $this->assertSame('http://localhost:8765/…lify', Deploys::maskUrl('http://localhost:8765/hook/netlify'));
         $this->assertSame('https://api.netlify.com/…c3d4', Deploys::maskUrl(self::NETLIFY));
         $this->assertSame('https://example.com/', Deploys::maskUrl('https://example.com/'));
         $this->assertSame('…', Deploys::maskUrl('$UNSET_VAR'));
+    }
+
+    private function db(): Connection
+    {
+        $db = new Connection(['dsn' => 'sqlite::memory:']);
+        $db->open();
+
+        return $db;
     }
 
     /**
@@ -169,5 +257,16 @@ class FakeQueue extends Queue
     public function status($id)
     {
         return self::STATUS_WAITING;
+    }
+}
+
+/**
+ * A queue that can't take jobs, like a database queue whose table is unavailable.
+ */
+class FailingQueue extends FakeQueue
+{
+    protected function pushMessage($payload, $ttr, $delay, $priority)
+    {
+        throw new RuntimeException('Queue unavailable');
     }
 }

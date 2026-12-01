@@ -31,7 +31,7 @@ Users aren't included, as their records hold personal details.
 
 When you add a section, volume or Matrix field, the utility marks the schema as out of date. Click **Update schema**, or run `rocket/graphql/setup --token=0`, to bring it up to date.
 
-**Schemas and tokens are handled differently.** The schema is saved to project config, so it's set up where admin changes are allowed (usually local) and deployed with the rest of your config. Tokens aren't in project config, so make one in each environment, with the button or `php craft rocket/graphql/token`.
+**Schemas and tokens are handled differently.** The schema is saved to project config (with Rocket's link to it under `rocket.graphqlSchema`), so it's set up where admin changes are allowed (usually local) and deployed with the rest of your config. Tokens aren't in project config, so make one in each environment, with the button or `php craft rocket/graphql/token`.
 
 The endpoint Rocket shows is a route in `config/routes.php` pointing at `graphql/api`, if you have one, or Craft's action URL for the API.
 
@@ -72,6 +72,7 @@ Leave the variable unset in an environment and its entries get no Rocket preview
 Rocket calls your host's deploy hook when entries, assets, categories, tags or global sets are saved, deleted, restored or moved in a structure.
 
 - **Only real changes.** Drafts, autosaves, revisions, the copies Craft saves for other sites, and bulk resaves don't trigger a build.
+- **Only saved changes.** A rebuild is queued once the save's database transaction commits, so a save that fails and rolls back doesn't start one.
 - **One build per burst.** After a change, Rocket waits (60 seconds by default) before calling the hooks. Anything saved in the meantime goes into the same build.
 - **Matrix blocks count as their entry.** With a section filter set, a block is judged by the section of the entry that owns it.
 
@@ -94,9 +95,9 @@ A hook whose variable isn't set is skipped. Leave `NETLIFY_BUILD_HOOK` unset on 
 | --- | --- | --- |
 | `hooks` | none | List of `['name' => ..., 'url' => ...]`. URLs can be environment variables |
 | `triggerOnSave` | `true` | Rebuild when content changes. Turn off to rebuild only by hand or from cron |
-| `sections` | `'*'` | Sections whose entries trigger a rebuild: `'*'` or a list of section UIDs |
+| `sections` | `'*'` | Sections whose entries trigger a rebuild: `'*'`, a list of section UIDs, or `''` for none |
 | `delay` | `60` | Seconds to wait after a change before calling the hooks (0 to 3600) |
-| `graphqlSections` | `'*'` | Sections the GraphQL schema can read: `'*'` or a list of section UIDs. Entries in them get the preview target |
+| `graphqlSections` | `'*'` | Sections the GraphQL schema can read: `'*'`, a list of section UIDs, or `''` for none. Entries in them get the preview target |
 | `siteUrls` | none | The front end's URL for each site, keyed by site UID. Can be environment variables |
 | `previewUrl` | none | The front end's preview route, added to entries as a Live Preview target. Can be an environment variable |
 
@@ -133,6 +134,8 @@ An entry with a future post date goes live without being saved, so nothing tells
 ### Failures
 
 A hook that fails (an error status, a timeout, a bad URL) is logged to `storage/logs/` under the `rocket` category and shown in the Rocket utility. When the rebuild ran from a queued job, that job is marked as failed in **Utilities → Queue Manager** with each failed hook's reason.
+
+Rocket then tries the failed hooks again: after 2 minutes, then after 4 more. Hooks that worked aren't called again, so a host that started the build doesn't build twice. After three tries it gives up until the next change.
 
 ## Requirements
 

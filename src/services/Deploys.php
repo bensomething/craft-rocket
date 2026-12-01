@@ -13,10 +13,12 @@ use craft\elements\Category;
 use craft\elements\Entry;
 use craft\elements\GlobalSet;
 use craft\elements\Tag;
+use craft\helpers\ElementHelper;
 use craft\helpers\Queue;
 use GuzzleHttp\ClientInterface;
 use Throwable;
 use yii\caching\CacheInterface;
+use yii\db\Connection;
 use yii\queue\Queue as BaseQueue;
 
 /**
@@ -30,6 +32,9 @@ class Deploys extends Component
     /** The last time the hooks were called, and how each one answered. */
     public const CACHE_LAST_RUN = 'rocket:last-run';
 
+    /** How many times a failing hook is called before Rocket gives up on that build. */
+    public const MAX_ATTEMPTS = 3;
+
     /** Element types whose changes can show on the front end. */
     public const ELEMENT_TYPES = [Entry::class, Asset::class, Category::class, Tag::class, GlobalSet::class];
 
@@ -42,6 +47,9 @@ class Deploys extends Component
     /** The queue deploy jobs go to. Defaults to Craft's. */
     public ?BaseQueue $queue = null;
 
+    /** Whether a deploy is waiting for the current transaction to commit. */
+    private bool $awaitingCommit = false;
+
     /**
      * Whether a change to this element should rebuild the front end.
      *
@@ -53,7 +61,8 @@ class Deploys extends Component
         if (!$this->isWatchedType($element)) {
             return false;
         }
-        if ($element->getIsDraft() || $element->getIsRevision()) {
+        // Also checks the owner, so a Matrix block saved as part of a draft doesn't count.
+        if (ElementHelper::isDraftOrRevision($element)) {
             return false;
         }
         if ($element->propagating || $element->resaving) {
@@ -68,6 +77,42 @@ class Deploys extends Component
         }
 
         return true;
+    }
+
+    /**
+     * Schedule a deploy once the current database transaction commits, or now if there isn't one.
+     *
+     * Content is often saved inside a transaction (publishing a draft, nested entries). Waiting
+     * means a rolled-back save doesn't leave the pending flag set with no job behind it, and a
+     * build can't start before the content it reads is committed.
+     */
+    public function scheduleAfterCommit(?Connection $db = null): void
+    {
+        $db ??= Craft::$app->getDb();
+        if ($db->getTransaction() === null) {
+            $this->schedule();
+            return;
+        }
+        if ($this->awaitingCommit) {
+            return;
+        }
+        $this->awaitingCommit = true;
+
+        // Both events fire only when the outermost transaction ends.
+        $onCommit = null;
+        $onRollback = null;
+        $done = function() use ($db, &$onCommit, &$onRollback): void {
+            $db->off(Connection::EVENT_COMMIT_TRANSACTION, $onCommit);
+            $db->off(Connection::EVENT_ROLLBACK_TRANSACTION, $onRollback);
+            $this->awaitingCommit = false;
+        };
+        $onCommit = function() use ($done): void {
+            $done();
+            $this->schedule();
+        };
+        $onRollback = $done;
+        $db->on(Connection::EVENT_COMMIT_TRANSACTION, $onCommit);
+        $db->on(Connection::EVENT_ROLLBACK_TRANSACTION, $onRollback);
     }
 
     /**
@@ -89,9 +134,41 @@ class Deploys extends Component
             return false;
         }
 
-        Queue::push(new TriggerDeploy(), delay: $settings->delay ?: null, queue: $this->queue);
+        try {
+            Queue::push(new TriggerDeploy(), delay: $settings->delay ?: null, queue: $this->queue);
+        } catch (Throwable $e) {
+            // No job, so no flag: the next change tries again.
+            $this->getCache()->delete(self::CACHE_PENDING);
+            Craft::error('Couldn’t queue a rebuild: ' . $e->getMessage(), 'rocket');
+
+            return false;
+        }
 
         return true;
+    }
+
+    /**
+     * Queue another try at the hooks that failed, waiting longer each time: 2 minutes before
+     * the second attempt, 4 before the third.
+     *
+     * @param string[] $hookKeys Keys of the hooks to call, from hookKey()
+     * @param int $attempt The attempt this will be, from 2
+     * @return int Seconds until the retry
+     */
+    public function scheduleRetry(array $hookKeys, int $attempt): int
+    {
+        $delay = 60 * 2 ** ($attempt - 1);
+        Queue::push(new TriggerDeploy(['hooks' => $hookKeys, 'attempt' => $attempt]), delay: $delay, queue: $this->queue);
+
+        return $delay;
+    }
+
+    /**
+     * Identifies a hook between a failed job and its retry without putting its URL in the queue.
+     */
+    public static function hookKey(string $url): string
+    {
+        return substr(hash('sha256', $url), 0, 16);
     }
 
     /**
@@ -105,17 +182,22 @@ class Deploys extends Component
     /**
      * Call every hook now.
      *
-     * @param string $source What asked for it: `save`, `manual` or `console`. Shown in the utility.
+     * @param string $source What asked for it: `save`, `retry`, `manual` or `console`. Shown in the utility.
      * @param ClientInterface|null $client Defaults to Craft's Guzzle client.
-     * @return array<int, array{name: string, url: string, ok: bool, status: ?int, error: ?string}>
+     * @param string[]|null $only Keys of the hooks to call (see hookKey()), or null for all of them
+     * @return array<int, array{name: string, url: string, key: string, ok: bool, status: ?int, error: ?string}>
      */
-    public function deploy(string $source, ?ClientInterface $client = null): array
+    public function deploy(string $source, ?ClientInterface $client = null, ?array $only = null): array
     {
         $client ??= Craft::createGuzzleClient(['timeout' => 15, 'connect_timeout' => 5]);
         $results = [];
 
         foreach ($this->getSettings()->getHooks() as $hook) {
-            $result = ['name' => $hook['name'], 'url' => self::maskUrl($hook['url']), 'ok' => false, 'status' => null, 'error' => null];
+            $key = self::hookKey($hook['url']);
+            if ($only !== null && !in_array($key, $only, true)) {
+                continue;
+            }
+            $result = ['name' => $hook['name'], 'url' => self::maskUrl($hook['url']), 'key' => $key, 'ok' => false, 'status' => null, 'error' => null];
             try {
                 // Netlify, Vercel and Cloudflare Pages all start a build on an empty POST.
                 $response = $client->request('POST', $hook['url'], ['http_errors' => false]);
@@ -163,7 +245,7 @@ class Deploys extends Component
      * Called by the queued job: clear the pending flag first, so a change made during the
      * build queues the next one.
      *
-     * @return array<int, array{name: string, url: string, ok: bool, status: ?int, error: ?string}>
+     * @return array<int, array{name: string, url: string, key: string, ok: bool, status: ?int, error: ?string}>
      */
     public function runPending(?ClientInterface $client = null): array
     {
