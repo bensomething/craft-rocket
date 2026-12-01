@@ -1,6 +1,6 @@
 # Rocket
 
-Headless Craft for Astro. Rocket sets up the GraphQL access your front end reads content with, and rebuilds the front end when content changes.
+Headless Craft for Astro. Rocket sets up the GraphQL access your front end reads content with, points Live Preview at the front end, and rebuilds the front end when content changes.
 
 It's the Craft half of [`@bensomething/astro-craft`](https://github.com/bensomething/astro-craft), the Astro content loader. It works with any static front end that has a deploy hook, though.
 
@@ -35,6 +35,22 @@ When you add a section, volume or Matrix field, the utility marks the schema as 
 
 The endpoint Rocket shows is a route in `config/routes.php` pointing at `graphql/api`, if you have one, or Craft's action URL for the API.
 
+## Live Preview
+
+A headless site's entries have URLs on the CMS, which has no templates to show them. Rocket adds a preview target for your front end's preview route instead.
+
+In **Settings → Plugins → Rocket**, set **Preview URL** to the route, e.g. `https://example.com/preview`, or better, an environment variable like `$ASTRO_PREVIEW_URL`. Every entry in the sections the GraphQL schema reads gets a "Front end" preview target, first in the list so Live Preview opens it:
+
+```
+https://example.com/preview?id={canonicalId}&site={site.handle}
+```
+
+That's the URL [`getCraftPreview`](https://github.com/bensomething/astro-craft#live-preview) reads in an Astro preview route. Craft adds its preview token to the URL itself. Matrix blocks and other nested entries are previewed as part of their entry.
+
+Rocket's target goes before the section's own preview targets, without removing them. If a section's targets point at the CMS (Craft's default `{url}`), remove them in **Settings → Sections**.
+
+Leave the variable unset in an environment and its entries get no Rocket preview target. The preview route needs a server: in Astro, an [adapter](https://docs.astro.build/en/guides/on-demand-rendering/) and `export const prerender = false`.
+
 ## Rebuilds
 
 Rocket calls your host's deploy hook when entries, assets, categories, tags or global sets are saved, deleted, restored or moved in a structure.
@@ -64,7 +80,8 @@ A hook whose variable isn't set is skipped. Leave `NETLIFY_BUILD_HOOK` unset on 
 | `triggerOnSave` | `true` | Rebuild when content changes. Turn off to rebuild only by hand or from cron |
 | `sections` | `'*'` | Sections whose entries trigger a rebuild: `'*'` or a list of section UIDs |
 | `delay` | `60` | Seconds to wait after a change before calling the hooks (0 to 3600) |
-| `graphqlSections` | `'*'` | Sections the GraphQL schema can read: `'*'` or a list of section UIDs |
+| `graphqlSections` | `'*'` | Sections the GraphQL schema can read: `'*'` or a list of section UIDs. Entries in them get the preview target |
+| `previewUrl` | none | The front end's preview route, added to entries as a Live Preview target. Can be an environment variable |
 
 Any of them can be set per environment in `config/rocket.php`:
 
@@ -106,4 +123,4 @@ Craft CMS 5.10 or later, and a queue runner. Rebuilds after a content change run
 
 ## Roadmap
 
-Rocket will take on the rest of a headless Astro setup: front-end URLs for entries, and preview targets for Live Preview.
+Rocket will take on the rest of a headless Astro setup, starting with front-end URLs for entries.

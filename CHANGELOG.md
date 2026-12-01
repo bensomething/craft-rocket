@@ -6,4 +6,5 @@
 - Calls your front end's deploy hooks (Netlify, Vercel, Cloudflare Pages, or any URL) when entries, assets, categories, tags or global sets change.
 - Debounces saves, so a burst of edits starts one build.
 - Sets up a read-only GraphQL schema for the front end and creates tokens for it, from the Rocket utility or the `rocket/graphql/setup` and `rocket/graphql/token` console commands.
+- Adds a Live Preview target for the front end's preview route to entries the GraphQL schema reads, from a Preview URL setting that can be an environment variable.
 - Adds a Rocket utility with GraphQL setup, a "Rebuild now" button, and the last rebuild's results, plus a `rocket/deploy` console command for cron.

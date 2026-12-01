@@ -44,6 +44,12 @@ class Settings extends Model
      */
     public string|array $graphqlSections = '*';
 
+    /**
+     * The front end's preview route, e.g. `https://example.com/preview` or `$ASTRO_PREVIEW_URL`.
+     * Rocket adds it to entries as a Live Preview target. Empty for no preview target.
+     */
+    public string $previewUrl = '';
+
     /** UID of the GraphQL schema Rocket manages. Set when the schema is first saved. */
     public ?string $schemaUid = null;
 
@@ -73,18 +79,31 @@ class Settings extends Model
     }
 
     /**
+     * The preview URL with any environment variable resolved, or null when there isn't one here.
+     * Leaving the variable unset in an environment turns preview targets off there.
+     */
+    public function getPreviewUrl(): ?string
+    {
+        $url = trim((string)App::parseEnv($this->previewUrl));
+
+        // An unresolved reference is left as is by some Craft versions, so treat it as unset too.
+        return $url !== '' && !str_starts_with($url, '$') ? $url : null;
+    }
+
+    /**
      * Whether entries in this section trigger a rebuild.
      */
     public function watchesSection(?string $sectionUid): bool
     {
-        if ($this->sections === '*') {
-            return true;
-        }
-        if ($sectionUid === null) {
-            return false;
-        }
+        return self::sectionIn($this->sections, $sectionUid);
+    }
 
-        return in_array($sectionUid, (array)$this->sections, true);
+    /**
+     * Whether the GraphQL schema reads this section.
+     */
+    public function readsSection(?string $sectionUid): bool
+    {
+        return self::sectionIn($this->graphqlSections, $sectionUid);
     }
 
     /**
@@ -100,6 +119,8 @@ class Settings extends Model
             static fn($row) => is_array($row) && (trim($row['name'] ?? '') !== '' || trim($row['url'] ?? '') !== ''),
         ))];
         $rules[] = [['hooks'], 'validateHooks'];
+        $rules[] = [['previewUrl'], 'trim'];
+        $rules[] = [['previewUrl'], 'validatePreviewUrl'];
         // An unchecked "all sections" checkbox select posts an empty string.
         $rules[] = [['sections', 'graphqlSections'], 'filter', 'filter' => static fn($value) => $value === '*' ? '*' : array_values(array_filter((array)$value))];
 
@@ -124,9 +145,47 @@ class Settings extends Model
             if ($isReference && ($url === '' || $url === $raw)) {
                 continue;
             }
-            if (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $url)) {
+            if (!self::isHttpUrl($url)) {
                 $this->addError($attribute, Craft::t('rocket', 'Hook {num} isn’t a valid http or https URL.', ['num' => $num]));
             }
         }
+    }
+
+    /**
+     * A literal preview URL must be a real one. An environment variable is checked once resolved,
+     * so one that's unset here passes.
+     */
+    public function validatePreviewUrl(string $attribute): void
+    {
+        if ($this->previewUrl === '') {
+            return;
+        }
+        $url = $this->getPreviewUrl();
+        if ($url === null) {
+            return;
+        }
+        if (!self::isHttpUrl($url)) {
+            $this->addError($attribute, Craft::t('rocket', 'The preview URL isn’t a valid http or https URL.'));
+        }
+    }
+
+    /**
+     * @param string|string[] $sections
+     */
+    private static function sectionIn(string|array $sections, ?string $sectionUid): bool
+    {
+        if ($sections === '*') {
+            return true;
+        }
+        if ($sectionUid === null) {
+            return false;
+        }
+
+        return in_array($sectionUid, (array)$sections, true);
+    }
+
+    private static function isHttpUrl(string $url): bool
+    {
+        return filter_var($url, FILTER_VALIDATE_URL) !== false && preg_match('#^https?://#i', $url) === 1;
     }
 }

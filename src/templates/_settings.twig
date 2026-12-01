@@ -22,6 +22,22 @@
 
 <hr>
 
+<h2>{{ 'Live Preview'|t('rocket') }}</h2>
+
+{{ forms.autosuggestField({
+    label: 'Preview URL'|t('rocket'),
+    instructions: 'Your front end’s preview route, such as `https://example.com/preview`. Rocket adds it to entries in the sections above as a preview target, with the entry’s ID and site. Use an environment variable to give each environment its own.'|t('rocket'),
+    id: 'previewUrl',
+    name: 'previewUrl',
+    value: settings.previewUrl,
+    suggestEnvVars: true,
+    placeholder: '$ASTRO_PREVIEW_URL',
+    warning: overrideWarning('previewUrl', overrides),
+    errors: settings.getErrors('previewUrl'),
+}) }}
+
+<hr>
+
 <h2>{{ 'Rebuilds'|t('rocket') }}</h2>
 
 {{ forms.editableTableField({
