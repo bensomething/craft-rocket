@@ -49,6 +49,13 @@ class Settings extends Model
     public string|array $graphqlSections = '*';
 
     /**
+     * Leave entries and categories with a Speakeasy password out of Rocket's GraphQL schema,
+     * along with the entries nested in them. A static front end can't show an unlock screen,
+     * so it would publish them. Has no effect without Speakeasy. Previews still see them.
+     */
+    public bool $hideProtected = true;
+
+    /**
      * The front end's URL for each site, keyed by site UID, e.g. `https://example.com` or
      * `$ASTRO_SITE_URL`. Entries on a site with one get URLs there instead of on the CMS.
      *

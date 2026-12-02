@@ -20,6 +20,17 @@
     warning: overrideWarning('graphqlSections', overrides),
 }) }}
 
+{% if speakeasy %}
+    {{ forms.lightswitchField({
+        label: 'Leave out password-protected content'|t('rocket'),
+        instructions: 'Entries and categories with a Speakeasy password aren’t returned by the schema, and neither are their Matrix blocks. Your front end can’t show Speakeasy’s unlock screen, so it would publish them. Live Preview still shows them to editors.'|t('rocket'),
+        id: 'hideProtected',
+        name: 'hideProtected',
+        on: settings.hideProtected,
+        warning: overrideWarning('hideProtected', overrides),
+    }) }}
+{% endif %}
+
 <hr>
 
 <h2>{{ 'Front-end URLs'|t('rocket') }}</h2>

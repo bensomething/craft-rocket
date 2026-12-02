@@ -7,6 +7,7 @@ use bensomething\rocket\models\Settings;
 use bensomething\rocket\services\Deploys;
 use bensomething\rocket\services\Graphql;
 use bensomething\rocket\services\Previews;
+use bensomething\rocket\services\Protection;
 use bensomething\rocket\services\Urls;
 use bensomething\rocket\utilities\Rocket as RocketUtility;
 use Craft;
@@ -14,13 +15,19 @@ use craft\base\Element;
 use craft\base\ElementInterface;
 use craft\base\Model;
 use craft\base\Plugin as BasePlugin;
+use craft\elements\db\CategoryQuery;
+use craft\elements\db\ElementQuery;
+use craft\elements\db\EntryQuery;
 use craft\elements\Entry;
+use craft\events\CancelableEvent;
 use craft\events\DefineUrlEvent;
 use craft\events\ElementEvent;
+use craft\events\ExecuteGqlQueryEvent;
 use craft\events\MoveElementEvent;
 use craft\events\RegisterComponentTypesEvent;
 use craft\events\RegisterPreviewTargetsEvent;
 use craft\services\Elements;
+use craft\services\Gql;
 use craft\services\Structures;
 use craft\services\Utilities;
 use yii\base\Event;
@@ -29,6 +36,7 @@ use yii\base\Event;
  * @property-read Deploys $deploys
  * @property-read Graphql $graphql
  * @property-read Previews $previews
+ * @property-read Protection $protection
  * @property-read Urls $urls
  * @property-read Settings $settings
  * @method Settings getSettings()
@@ -46,6 +54,7 @@ class Plugin extends BasePlugin
             'deploys' => Deploys::class,
             'graphql' => Graphql::class,
             'previews' => Previews::class,
+            'protection' => Protection::class,
             'urls' => Urls::class,
         ]);
 
@@ -60,6 +69,8 @@ class Plugin extends BasePlugin
         if ($this->getSettings()->triggerOnSave) {
             $this->registerTriggers();
         }
+
+        $this->registerProtection();
 
         Event::on(
             Element::class,
@@ -106,6 +117,11 @@ class Plugin extends BasePlugin
         return $this->get('previews');
     }
 
+    public function getProtection(): Protection
+    {
+        return $this->get('protection');
+    }
+
     public function getUrls(): Urls
     {
         return $this->get('urls');
@@ -134,6 +150,7 @@ class Plugin extends BasePlugin
             'sectionOptions' => $sections,
             'sites' => Craft::$app->getSites()->getAllSites(),
             'hosts' => Host::cases(),
+            'speakeasy' => Protection::isAvailable(),
             // Hooks saved before hosts existed show the host their URL belongs to.
             'hookRows' => array_map(
                 static fn(array $row) => ['host' => Host::fromHook($row)->value] + $row,
@@ -141,6 +158,29 @@ class Plugin extends BasePlugin
             ),
             'overrides' => array_keys(Craft::$app->getConfig()->getConfigFromFile($this->handle)),
         ]);
+    }
+
+    /**
+     * Leave Speakeasy-protected content out of Rocket's GraphQL schema. Only wired up when
+     * Speakeasy is installed.
+     */
+    private function registerProtection(): void
+    {
+        if (!Protection::isAvailable()) {
+            return;
+        }
+
+        Event::on(Gql::class, Gql::EVENT_BEFORE_EXECUTE_GQL_QUERY, function(ExecuteGqlQueryEvent $event): void {
+            $this->getProtection()->beforeExecute($event);
+        });
+        Event::on(Gql::class, Gql::EVENT_AFTER_EXECUTE_GQL_QUERY, function(): void {
+            $this->getProtection()->afterExecute();
+        });
+        foreach ([EntryQuery::class, CategoryQuery::class] as $queryClass) {
+            Event::on($queryClass, ElementQuery::EVENT_AFTER_PREPARE, function(CancelableEvent $event): void {
+                $this->getProtection()->filterQuery($event);
+            });
+        }
     }
 
     /**

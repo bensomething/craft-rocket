@@ -6,6 +6,7 @@ use bensomething\rocket\models\Settings;
 use bensomething\rocket\Plugin;
 use bensomething\rocket\services\Deploys;
 use bensomething\rocket\services\Graphql;
+use bensomething\rocket\services\Protection;
 use Craft;
 use craft\elements\Entry;
 use craft\fields\Matrix;
@@ -99,6 +100,49 @@ class RoundTripTest extends TestCase
         $this->assertFalse($deploys->shouldTrigger($block));
     }
 
+    public function testRocketsSchemaLeavesOutProtectedEntriesAndTheirBlocks(): void
+    {
+        if (!Protection::isAvailable()) {
+            $this->markTestSkipped('Needs Speakeasy.');
+        }
+        $locked = $this->lockedEntryIds();
+        if (!$locked) {
+            $this->markTestSkipped('Needs an entry with a Speakeasy password.');
+        }
+        $blocks = Entry::find()->site('*')->status(null)->primaryOwnerId($locked)->ids();
+        $schema = Plugin::getInstance()->getGraphql()->saveSchema();
+        $gql = Craft::$app->getGql();
+        $ids = static fn(array $result) => array_map('intval', array_column($result['data']['entries'] ?? [], 'id'));
+
+        $result = $gql->executeQuery($schema, '{ entries(site: "*", limit: 500) { id } }');
+        $this->assertSame([], array_intersect($ids($result), $locked), 'Protected entries were returned.');
+        $this->assertSame([], array_intersect($ids($result), $blocks), 'Blocks in protected entries were returned.');
+
+        // Other schemas, and Rocket's with the setting off, are left alone.
+        $this->saveSettingsPage(['hideProtected' => false]);
+        $result = $gql->executeQuery($schema, '{ entries(site: "*", limit: 500) { id } }');
+        $this->assertNotSame([], array_intersect($ids($result), $locked));
+    }
+
+    /**
+     * Entries with any Speakeasy password set, found without Rocket's help.
+     *
+     * @return int[]
+     */
+    private function lockedEntryIds(): array
+    {
+        $ids = [];
+        foreach (Craft::$app->getFields()->getLayoutsByType(Entry::class) as $layout) {
+            foreach ($layout->getCustomFields() as $field) {
+                if (is_a($field, Protection::PASSWORD_FIELD)) {
+                    array_push($ids, ...Entry::find()->site('*')->status(null)->{$field->handle}(':notempty:')->ids());
+                }
+            }
+        }
+
+        return array_values(array_unique(array_map('intval', $ids)));
+    }
+
     /**
      * Save settings the way the settings page does: every field in the form, and nothing else.
      *
@@ -109,6 +153,7 @@ class RoundTripTest extends TestCase
         $plugin = Plugin::getInstance();
         $form = array_merge([
             'graphqlSections' => '*',
+            'hideProtected' => true,
             'siteUrls' => [],
             'previewUrl' => '',
             'hooks' => [],

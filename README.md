@@ -29,6 +29,17 @@ The schema, "Astro (Rocket)", is read-only. It covers:
 
 Users aren't included, as their records hold personal details.
 
+### Password-protected content
+
+If [Speakeasy](https://bensomething.com/craft/speakeasy) is installed, Rocket's schema leaves out entries and categories that have a Speakeasy password, along with their Matrix blocks and other nested entries. Speakeasy locks an entry's page when Craft renders it, but a static front end can't show its unlock screen, so a locked entry built into the site would be public.
+
+- Live Preview still shows locked entries, as preview requests come from a signed-in editor.
+- Only Rocket's schema is affected. Other schemas and Craft's own templates behave as before.
+- A locked entry has no page on the front end, so its **View** link leads to a 404.
+- Turn it off with the **Leave out password-protected content** setting, or `'hideProtected' => false` in `config/rocket.php`.
+
+This lives in Rocket for now and is planned to move into Speakeasy, as a GraphQL schema permission.
+
 When you add a section, volume or Matrix field, the utility marks the schema as out of date. Click **Update schema**, or run `rocket/graphql/setup --token=0`, to bring it up to date.
 
 **Schemas and tokens are handled differently.** The schema is saved to project config (with Rocket's link to it under `rocket.graphqlSchema`), so it's set up where admin changes are allowed (usually local) and deployed with the rest of your config. Tokens aren't in project config, so make one in each environment, with the button or `php craft rocket/graphql/token`.
@@ -104,6 +115,7 @@ For the Astro side of each host (the adapter for the preview route, and where to
 | `sections` | `'*'` | Sections whose entries trigger a rebuild: `'*'`, a list of section UIDs, or `''` for none |
 | `delay` | `60` | Seconds to wait after a change before calling the hooks (0 to 3600) |
 | `graphqlSections` | `'*'` | Sections the GraphQL schema can read: `'*'`, a list of section UIDs, or `''` for none. Entries in them get the preview target |
+| `hideProtected` | `true` | Leave Speakeasy-protected entries and categories out of Rocket's schema. No effect without Speakeasy |
 | `siteUrls` | none | The front end's URL for each site, keyed by site UID. Can be environment variables |
 | `previewUrl` | none | The front end's preview route, added to entries as a Live Preview target. Can be an environment variable |
 
