@@ -131,6 +131,14 @@ return [
 ];
 ```
 
+### In the entry sidebar
+
+Entries and categories get a **Front end** panel in their sidebar once a hook is set up. It says where the latest change stands: waiting for a rebuild that starts at a given time, sent in a rebuild that started at a given time, or saved since the last rebuild. Drafts and sections that don't rebuild on save say so. If the last rebuild's hooks failed, the panel shows why and when Rocket tries again.
+
+Rocket only knows a build started, not when the host finished it, so allow a minute or two after "sent" before the page changes.
+
+Users with the "Rocket" utility permission also get a **Rebuild now** button there.
+
 ### Rebuilding by hand
 
 **Utilities → Rocket** lists the hooks, shows whether a rebuild is waiting, and shows how each hook answered last time. Its **Rebuild now** button calls every hook at once. It needs the "Rocket" utility permission; the GraphQL buttons are for admins only.

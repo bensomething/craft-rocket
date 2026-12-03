@@ -15,11 +15,13 @@ use craft\base\Element;
 use craft\base\ElementInterface;
 use craft\base\Model;
 use craft\base\Plugin as BasePlugin;
+use craft\elements\Category;
 use craft\elements\db\CategoryQuery;
 use craft\elements\db\ElementQuery;
 use craft\elements\db\EntryQuery;
 use craft\elements\Entry;
 use craft\events\CancelableEvent;
+use craft\events\DefineHtmlEvent;
 use craft\events\DefineUrlEvent;
 use craft\events\ElementEvent;
 use craft\events\ExecuteGqlQueryEvent;
@@ -71,6 +73,7 @@ class Plugin extends BasePlugin
         }
 
         $this->registerProtection();
+        $this->registerSidebar();
 
         Event::on(
             Element::class,
@@ -179,6 +182,29 @@ class Plugin extends BasePlugin
         foreach ([EntryQuery::class, CategoryQuery::class] as $queryClass) {
             Event::on($queryClass, ElementQuery::EVENT_AFTER_PREPARE, function(CancelableEvent $event): void {
                 $this->getProtection()->filterQuery($event);
+            });
+        }
+    }
+
+    /**
+     * A panel in entry and category sidebars saying whether the latest change is on the front end.
+     */
+    private function registerSidebar(): void
+    {
+        foreach ([Entry::class, Category::class] as $elementType) {
+            Event::on($elementType, Element::EVENT_DEFINE_SIDEBAR_HTML, function(DefineHtmlEvent $event): void {
+                if ($event->static || !$this->getSettings()->getHooks()) {
+                    return;
+                }
+                /** @var ElementInterface $element */
+                $element = $event->sender;
+                // Nested entries are edited as part of the entry that owns them.
+                if ($element instanceof Entry && $element->getPrimaryOwnerId() !== null) {
+                    return;
+                }
+                $event->html .= Craft::$app->getView()->renderTemplate('rocket/_sidebar', [
+                    'status' => $this->getDeploys()->getElementStatus($element),
+                ]);
             });
         }
     }

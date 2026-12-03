@@ -1,0 +1,86 @@
+{# The front-end panel in an entry or category's sidebar. #}
+{% set lastRun = status.lastRun %}
+{% set failed = lastRun ? lastRun.results|filter(r => not r.ok) : [] %}
+{% set canRebuild = currentUser and currentUser.can('utility:rocket') %}
+
+<fieldset class="rocket-panel">
+    <legend class="h6">{{ 'Front end'|t('rocket') }}</legend>
+    <div class="meta">
+        <div class="rocket-panel-body">
+            <p class="rocket-status">
+                {% switch status.state %}
+                    {% case 'draft' %}
+                        {{ 'Drafts don’t change the front end. It’s rebuilt once this is applied.'|t('rocket') }}
+                    {% case 'unwatched' %}
+                        {{ 'This section doesn’t rebuild the front end on save.'|t('rocket') }}
+                    {% case 'queued' %}
+                        {{ 'A rebuild with this change starts at {time}.'|t('rocket', {
+                            time: status.time|timestamp('short'),
+                        }) }}
+                    {% case 'sent' %}
+                        {{ 'This change went out in the rebuild started at {time}.'|t('rocket', {
+                            time: status.time|timestamp('short'),
+                        }) }}
+                    {% case 'failed' %}
+                        {{ 'The rebuild at {time} didn’t start.'|t('rocket', {
+                            time: status.time|timestamp('short'),
+                        }) }}
+                    {% default %}
+                        {{ 'Saved since the last rebuild.'|t('rocket') }}
+                {% endswitch %}
+            </p>
+            {% if failed %}
+                <p class="error">
+                    {# The full error is in the Rocket utility; the sidebar is too narrow for it. #}
+                    {% for result in failed %}
+                        {{ result.status
+                            ? '{name} answered {status}.'|t('rocket', {name: result.name, status: result.status})
+                            : '{name} couldn’t be reached.'|t('rocket', {name: result.name}) }}<br>
+                    {% endfor %}
+                    {% if status.retry %}
+                        {{ 'Trying again at {time}.'|t('rocket', {time: status.retry.time|timestamp('short')}) }}
+                    {% endif %}
+                    {% if canRebuild %}
+                        <a href="{{ cpUrl('utilities/rocket') }}">{{ 'Details'|t('rocket') }}</a>
+                    {% endif %}
+                </p>
+            {% endif %}
+            {% if status.state == 'sent' %}
+                <p class="light smalltext">{{ 'Rocket knows the build started, not when it finished.'|t('rocket') }}</p>
+            {% endif %}
+            {% if canRebuild %}
+                <button type="button" class="btn small rocket-rebuild">{{ 'Rebuild now'|t('rocket') }}</button>
+            {% endif %}
+        </div>
+    </div>
+</fieldset>
+
+{% css %}
+    .rocket-panel-body { padding-block: var(--m); }
+    .rocket-panel-body > * { margin: 0; }
+    .rocket-panel-body > * + * { margin-block-start: var(--s); }
+{% endcss %}
+
+{% if canRebuild %}
+    {% js %}
+        if (!window.rocketRebuildBound) {
+            window.rocketRebuildBound = true;
+            $(document).on('click', '.rocket-rebuild', function(ev) {
+                const $btn = $(ev.currentTarget);
+                if ($btn.hasClass('loading')) {
+                    return;
+                }
+                $btn.addClass('loading');
+                Craft.sendActionRequest('POST', 'rocket/deploy/trigger')
+                    .then(({data}) => {
+                        Craft.cp.displaySuccess(data.message);
+                        $btn.closest('.rocket-panel').find('.rocket-status').text(data.message);
+                    })
+                    .catch(({response}) => {
+                        Craft.cp.displayError(response?.data?.message);
+                    })
+                    .finally(() => $btn.removeClass('loading'));
+            });
+        }
+    {% endjs %}
+{% endif %}

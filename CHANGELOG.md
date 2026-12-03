@@ -9,4 +9,5 @@
 - Leaves entries and categories with a Speakeasy password, and their Matrix blocks, out of Rocket's GraphQL schema when Speakeasy is installed. Live Preview still shows them.
 - Gives entries and other elements with URIs URLs on the front end, per site, so the control panel's View links and the GraphQL `url` field point at real pages.
 - Adds a Live Preview target for the front end's preview route to entries the GraphQL schema reads, from a Preview URL setting that can be an environment variable.
+- Adds a Front end panel to entry and category sidebars, saying whether the latest change has gone out in a rebuild, with any failures and a "Rebuild now" button.
 - Adds a Rocket utility with GraphQL setup, a "Rebuild now" button, and the last rebuild's results, plus a `rocket/deploy` console command for cron.

@@ -5,6 +5,8 @@ namespace bensomething\rocket\tests\Unit;
 use bensomething\rocket\jobs\TriggerDeploy;
 use bensomething\rocket\models\Settings;
 use bensomething\rocket\services\Deploys;
+use craft\elements\GlobalSet;
+use DateTime;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -191,6 +193,74 @@ class DeploysTest extends TestCase
         $this->assertSame(120, $queue->pushed[0]['delay']);
     }
 
+    public function testRemembersTheRetryUntilItStarts(): void
+    {
+        $deploys = $this->deploys([self::NETLIFY], queue: new FakeQueue());
+
+        $deploys->scheduleRetry(['abc'], 2);
+        $retry = $deploys->getRetry();
+        $this->assertSame(2, $retry['attempt']);
+        $this->assertEqualsWithDelta(time() + 120, $retry['time'], 2);
+
+        $deploys->clearRetry();
+        $this->assertNull($deploys->getRetry());
+    }
+
+    public function testStatusOfAChangeWaitingForARebuild(): void
+    {
+        $deploys = $this->deploys([self::NETLIFY], delay: 90, queue: new FakeQueue());
+        $deploys->schedule();
+
+        $status = $deploys->getElementStatus($this->element('-10 seconds'));
+
+        $this->assertSame('queued', $status['state']);
+        $this->assertEqualsWithDelta(time() + 90, $status['time'], 2);
+    }
+
+    public function testStatusOfAChangeAlreadySent(): void
+    {
+        $history = [];
+        $deploys = $this->deploys([self::NETLIFY]);
+        $deploys->deploy('save', $this->client([new Response(200)], $history));
+
+        $status = $deploys->getElementStatus($this->element('-1 minute'));
+
+        $this->assertSame('sent', $status['state']);
+        $this->assertSame($deploys->getLastRun()['time'], $status['time']);
+    }
+
+    public function testStatusOfAChangeMadeAfterTheLastRebuild(): void
+    {
+        $history = [];
+        $deploys = $this->deploys([self::NETLIFY]);
+        $deploys->deploy('save', $this->client([new Response(500)], $history));
+
+        $status = $deploys->getElementStatus($this->element('+1 minute'));
+
+        $this->assertSame('stale', $status['state']);
+        $this->assertFalse($status['lastRun']['results'][0]['ok']);
+    }
+
+    public function testStatusWhenEveryHookFailed(): void
+    {
+        $history = [];
+        $deploys = $this->deploys([self::NETLIFY]);
+        $deploys->deploy('save', $this->client([new Response(500)], $history));
+
+        $this->assertSame('failed', $deploys->getElementStatus($this->element('-1 minute'))['state']);
+    }
+
+    public function testStatusOfADraft(): void
+    {
+        $deploys = $this->deploys([self::NETLIFY], queue: new FakeQueue());
+        $deploys->schedule();
+        $element = $this->element('-10 seconds');
+        $element->isProvisionalDraft = false;
+        $element->draftId = 5;
+
+        $this->assertSame('draft', $deploys->getElementStatus($element)['state']);
+    }
+
     public function testHookKeysDontContainTheUrl(): void
     {
         $this->assertStringNotContainsString('65a1b2c3d4', Deploys::hookKey(self::NETLIFY));
@@ -203,6 +273,26 @@ class DeploysTest extends TestCase
         $this->assertSame('https://api.netlify.com/…c3d4', Deploys::maskUrl(self::NETLIFY));
         $this->assertSame('https://example.com/', Deploys::maskUrl('https://example.com/'));
         $this->assertSame('…', Deploys::maskUrl('$UNSET_VAR'));
+    }
+
+    /**
+     * A global set, which needs no section, saved at the given time. Built without Craft's init.
+     */
+    private function element(string $updated): GlobalSet
+    {
+        $element = new class() extends GlobalSet {
+            public function init(): void
+            {
+            }
+
+            public function getIsDraft(): bool
+            {
+                return $this->draftId !== null;
+            }
+        };
+        $element->dateUpdated = new DateTime($updated);
+
+        return $element;
     }
 
     private function db(): Connection

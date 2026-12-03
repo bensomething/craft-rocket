@@ -29,6 +29,9 @@ class TriggerDeploy extends BaseJob
     public function execute($queue): void
     {
         $deploys = Plugin::getInstance()->getDeploys();
+        if ($this->hooks !== null) {
+            $deploys->clearRetry();
+        }
         $results = $this->hooks === null
             ? $deploys->runPending()
             : $deploys->deploy('retry', only: $this->hooks);

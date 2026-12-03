@@ -32,6 +32,9 @@ class Deploys extends Component
     /** The last time the hooks were called, and how each one answered. */
     public const CACHE_LAST_RUN = 'rocket:last-run';
 
+    /** When the next retry of failed hooks runs, and which attempt it is. */
+    public const CACHE_RETRY = 'rocket:retry';
+
     /** How many times a failing hook is called before Rocket gives up on that build. */
     public const MAX_ATTEMPTS = 3;
 
@@ -68,15 +71,9 @@ class Deploys extends Component
         if ($element->propagating || $element->resaving) {
             return false;
         }
-        if ($element instanceof Entry) {
-            // A Matrix block counts as part of the entry that owns it.
-            $root = $element->getRootOwner();
-            $section = $root instanceof Entry ? $root->getSection() : null;
 
-            return $this->getSettings()->watchesSection($section?->uid);
-        }
-
-        return true;
+        // A Matrix block counts as part of the entry that owns it.
+        return $this->shouldTriggerSection($element);
     }
 
     /**
@@ -159,6 +156,7 @@ class Deploys extends Component
     {
         $delay = 60 * 2 ** ($attempt - 1);
         Queue::push(new TriggerDeploy(['hooks' => $hookKeys, 'attempt' => $attempt]), delay: $delay, queue: $this->queue);
+        $this->getCache()->set(self::CACHE_RETRY, ['time' => time() + $delay, 'attempt' => $attempt], $delay + 3600);
 
         return $delay;
     }
@@ -177,6 +175,81 @@ class Deploys extends Component
     public function isPending(): bool
     {
         return $this->getCache()->exists(self::CACHE_PENDING);
+    }
+
+    /**
+     * When the waiting deploy job is due to run, or null if none is waiting.
+     */
+    public function getPendingTime(): ?int
+    {
+        $queuedAt = $this->getCache()->get(self::CACHE_PENDING);
+
+        return is_int($queuedAt) ? $queuedAt + $this->getSettings()->delay : null;
+    }
+
+    /**
+     * The retry waiting in the queue, if any.
+     *
+     * @return array{time: int, attempt: int}|null
+     */
+    public function getRetry(): ?array
+    {
+        $retry = $this->getCache()->get(self::CACHE_RETRY);
+
+        return is_array($retry) ? $retry : null;
+    }
+
+    /**
+     * Forget the waiting retry. Called when it starts.
+     */
+    public function clearRetry(): void
+    {
+        $this->getCache()->delete(self::CACHE_RETRY);
+    }
+
+    /**
+     * Where an element's last change stands on the front end, for the panel in its sidebar.
+     *
+     * `state` is one of:
+     * - `draft`: a draft, which doesn't change the live site
+     * - `unwatched`: in a section that doesn't rebuild on save
+     * - `queued`: a rebuild is waiting and will include this change (`time` is when it starts)
+     * - `sent`: the last rebuild started after this change (`time` is when)
+     * - `failed`: the last rebuild came after this change, but every hook failed (`time` is when)
+     * - `stale`: changed since the last rebuild, and nothing is waiting
+     *
+     * @return array{state: string, time: ?int, lastRun: ?array, retry: ?array}
+     */
+    public function getElementStatus(ElementInterface $element): array
+    {
+        $settings = $this->getSettings();
+        $lastRun = $this->getLastRun();
+        $status = ['state' => 'stale', 'time' => null, 'lastRun' => $lastRun, 'retry' => $this->getRetry()];
+
+        // Unsaved edits to a live entry are a provisional draft. They belong to the live entry.
+        if ($element->getIsDraft() && $element->isProvisionalDraft) {
+            $element = $element->getCanonical(true);
+        }
+        if (ElementHelper::isDraftOrRevision($element)) {
+            return ['state' => 'draft'] + $status;
+        }
+        if ($settings->triggerOnSave && !$this->shouldTriggerSection($element)) {
+            return ['state' => 'unwatched'] + $status;
+        }
+
+        $pendingTime = $this->getPendingTime();
+        if ($pendingTime !== null && $settings->triggerOnSave) {
+            return ['state' => 'queued', 'time' => $pendingTime] + $status;
+        }
+
+        $updated = $element->dateUpdated?->getTimestamp() ?? 0;
+        if ($lastRun !== null && $lastRun['time'] >= $updated) {
+            $started = in_array(true, array_column($lastRun['results'], 'ok'), true);
+
+            return ['state' => $started ? 'sent' : 'failed', 'time' => $lastRun['time']] + $status;
+        }
+
+        return $status;
     }
 
     /**
@@ -283,6 +356,20 @@ class Deploys extends Component
         $port = isset($parts['port']) ? ":{$parts['port']}" : '';
 
         return "{$parts['scheme']}://{$parts['host']}{$port}/{$tail}";
+    }
+
+    /**
+     * Whether the element's section rebuilds on save. Elements without a section always do.
+     */
+    private function shouldTriggerSection(ElementInterface $element): bool
+    {
+        if (!$element instanceof Entry) {
+            return true;
+        }
+        $root = $element->getRootOwner();
+        $section = $root instanceof Entry ? $root->getSection() : null;
+
+        return $this->getSettings()->watchesSection($section?->uid);
     }
 
     private function isWatchedType(ElementInterface $element): bool
