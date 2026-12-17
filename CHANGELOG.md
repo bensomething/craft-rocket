@@ -1,6 +1,6 @@
 # Release Notes for Rocket
 
-## Unreleased
+## 1.0.0-beta.1 - 2026-12-17
 
 - Initial release.
 - Calls your front end's deploy hooks (Netlify, Vercel, Cloudflare, or any URL) when entries, assets, categories, tags or global sets change. Choosing the host names the hook, links to the host's guide, and checks the URL is that host's.

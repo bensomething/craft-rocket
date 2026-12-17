@@ -4,6 +4,20 @@ Headless Craft for Astro. Rocket sets up the GraphQL access your front end reads
 
 It's the Craft half of [`@bensomething/astro-craft`](https://github.com/bensomething/astro-craft), the Astro content loader. It works with any static front end that has a deploy hook, though.
 
+## Requirements
+
+- Craft CMS 5.10 or later
+- PHP 8.2 or later
+
+## Installation
+
+```bash
+composer require bensomething/craft-rocket:^1.0.0-beta
+php craft plugin/install rocket
+```
+
+The `-beta` in the constraint is what lets Composer install it under a project's default `stable` minimum stability.
+
 ## GraphQL
 
 Your Astro site reads content through Craft's GraphQL API, with a schema that says what it can read and a token for that schema. Rocket makes both.
